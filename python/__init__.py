@@ -596,6 +596,16 @@ In this case the usual Set() is used on each nodal dof in time.
     else:
       ngsolveSet(self,cf, *args, **kwargs)
 
+ngsolveMul = FESpace.__mul__
+def SpaceTimeMul(self, other):
+    """
+Overrides the NGSolve version of FESpace.__mul__ (which only accepts FESpaces)
+so that `fes * tfe` with a time finite element is the space-time space `tfe * fes`.
+    """
+    if isinstance(other, ScalarTimeFE):
+      return other * self
+    return ngsolveMul(self, other)
+
 def fix_tref(obj,time,*args,**kwargs):
     """
 Takes a (possibly space-time) CoefficientFunction and fixes the temporal
@@ -1150,6 +1160,7 @@ def AggEmbedding(EA, fes, deformation=None, heapsize=1000000):
 # print("| GridFunction.Set, SymbolicLFI, SymbolicBFI. |")
 # print("|---------------------------------------------|")
 GridFunction.Set = SpaceTimeSet
+FESpace.__mul__ = SpaceTimeMul
 SymbolicLFI = SymbolicLFIWrapper
 SymbolicBFI = SymbolicBFIWrapper
 

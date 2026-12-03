@@ -10,6 +10,8 @@ Requires NGSolve 6.2.2608.
   tfe)`) is the product space `(tfe * V) * (tfe * Q)`; before, it gave a space that could
   not be used. `CreateTimeRestrictedGF` and `RestrictGFInTime` accept GridFunctions on
   such product spaces (before: segmentation fault).
+- The time finite element of a space-time space can also be the right factor: `V * tfe`,
+  `(V * Q) * tfe`, `(V * tfe) * (Q * tfe)`.
 
 ### Bug fixes
 

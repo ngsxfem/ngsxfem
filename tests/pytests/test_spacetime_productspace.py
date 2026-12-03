@@ -39,6 +39,21 @@ def test_product_space_is_treated_componentwise():
     assert fes.components[1].spaceFES == N
 
 
+def test_time_fe_as_right_factor():
+    mesh, V, Q = taylor_hood()
+    tfe = ScalarTimeFE(1)
+    assert isinstance(V * tfe, type(tfe * V)) and (V * tfe).spaceFES == V
+    ref = tfe * (V * Q)
+    for fes in [(V * Q) * tfe, (V * tfe) * (Q * tfe)]:
+        assert isinstance(fes, ProductSpace)
+        assert [comp.spaceFES for comp in fes.components] == [V, Q]
+        assert list(fes.FreeDofs()) == list(ref.FreeDofs())
+    # products of spaces are not affected
+    assert list((V * Q).components) == [V, Q]
+    with pytest.raises(TypeError):
+        V * 2
+
+
 def test_dgjumps_of_product_space():
     mesh, V, Q = taylor_hood()
     tfe = ScalarTimeFE(1)
