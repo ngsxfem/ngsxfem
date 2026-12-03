@@ -186,8 +186,8 @@ lsetmeshadap.ProjectOnUpdate(gfu)
 gfu.Set(u0)
 els_outer_old.Set()
 
-Draw(gfu, mesh, "gfu")
-Draw(gfu - u_ex, mesh, "l2err")
+DrawDC(lsetp1, gfu, None, mesh, "gfu")
+DrawDC(lsetp1, gfu - u_ex, None, mesh, "l2err")
 
 for it in range(1, int(T_end / dt + 0.5) + 1):
     t.Set(it * dt)

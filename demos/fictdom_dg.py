@@ -151,4 +151,4 @@ mesh.deformation = None
 
 # Visualization:
 Draw(deformation, mesh, "deformation")
-DrawDC(lsetp1, gfu, 0, mesh, "uh")
+DrawDC(lsetp1, gfu, None, mesh, "uh")

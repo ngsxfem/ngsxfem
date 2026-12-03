@@ -28,6 +28,7 @@ from netgen.geom2d import SplineGeometry
 from ngsolve import *
 from xfem import *
 from xfem.mlset import *
+from functools import reduce
 
 ngsglobals.msg_level = 2
 
@@ -138,7 +139,9 @@ a.Assemble()
 
 gfu.vec.data = a.mat.Inverse(Vh.FreeDofs()) * f.vec
 
-Draw(gfu, mesh, "uh")
+# The domain is where the maximum of the level set functions is negative
+lset_max = reduce(lambda a, b: IfPos(a - b, a, b), lsetsp1)
+DrawDC(lset_max, gfu, None, mesh, "uh", active_elements=hasneg)
 
 # Post-processing
 err_l2 = sqrt(Integrate((gfu - u_ex)**2 * dx.order(2 * k), mesh))

@@ -182,4 +182,4 @@ if len(sys.argv) > 1 and sys.argv[1] == "testmode":
     assert errors[order][0] / errors[order][-1] > 2**(order + 0.5)
 
 # visualization (finest mesh, higher order level set):
-DrawDC(lset, gfu, 0, mesh, "uh")
+DrawDC(lset, gfu, None, mesh, "uh")
