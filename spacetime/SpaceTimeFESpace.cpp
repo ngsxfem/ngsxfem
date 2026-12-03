@@ -271,22 +271,6 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
   }
 
   
-  shared_ptr<GridFunction> SpaceTimeFESpace :: CreateRestrictedGF(shared_ptr<GridFunction> st_GF, double time)
-  {
-     shared_ptr<GridFunction> restricted_GF = nullptr;
-     restricted_GF = make_shared < S_GridFunction < double > >( Vh);
-     restricted_GF->Update();
-     switch (Vh->GetDimension())
-     {
-       case 1: RestrictGFInTime<double>(st_GF, time, restricted_GF); break;
-       case 2: RestrictGFInTime<Vec<2>>(st_GF, time, restricted_GF); break;
-       case 3: RestrictGFInTime<Vec<3>>(st_GF, time, restricted_GF); break;
-       default: throw Exception("cannot handle GridFunction type (dimension too large?)."); break;
-     }
-
-     return restricted_GF;
-  }
-
   void SpaceTimeFESpace ::InterpolateToP1(shared_ptr<CoefficientFunction> st_CF, shared_ptr<CoefficientFunction> ctref, shared_ptr<GridFunction> st_GF)
   {
     LocalHeapMem<100000> lh("SpacetimeInterpolateToP1");
@@ -321,5 +305,79 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
   template void SpaceTimeFESpace :: RestrictGFInTime<double>(shared_ptr<GridFunction>, double, shared_ptr<GridFunction>);
   template void SpaceTimeFESpace :: RestrictGFInTime<Vec<2>>(shared_ptr<GridFunction>, double, shared_ptr<GridFunction>);
   template void SpaceTimeFESpace :: RestrictGFInTime<Vec<3>>(shared_ptr<GridFunction>, double, shared_ptr<GridFunction>);
+
+
+  // a product space as created by V*Q, not a space derived from it (as VectorH1)
+  static shared_ptr<CompoundFESpace> AsProductSpace (shared_ptr<FESpace> fes)
+  {
+    const FESpace & fesref = *fes;
+    return typeid(fesref) == typeid(CompoundFESpace) ? dynamic_pointer_cast<CompoundFESpace>(fes) : nullptr;
+  }
+
+  // the product space of `components` that replaces the product space `product`
+  static shared_ptr<FESpace> ReplaceComponents (const CompoundFESpace & product,
+                                                const Array<shared_ptr<FESpace>> & components)
+  {
+    Flags flags = product.GetFlags();
+    for (auto & component : components)
+      if (component->UsesDGCoupling())
+        flags.SetFlag ("dgjumps");
+    auto ret = make_shared<CompoundFESpace> (product.GetMeshAccess(), components, flags);
+    ret->Update();
+    ret->FinalizeUpdate();
+    return ret;
+  }
+
+  shared_ptr<FESpace> CreateSpaceTimeFESpace (shared_ptr<FESpace> fes,
+                                              shared_ptr<ScalarFiniteElement<1>> tfe,
+                                              optional<Flags> flags)
+  {
+    if (auto product = AsProductSpace(fes))
+    {
+      Array<shared_ptr<FESpace>> components;
+      for (auto & component : product->Spaces())
+        components.Append (CreateSpaceTimeFESpace (component, tfe, flags));
+      return ReplaceComponents (*product, components);
+    }
+    auto ret = make_shared<SpaceTimeFESpace> (fes->GetMeshAccess(), fes, tfe, flags ? *flags : fes->GetFlags());
+    ret->Update();
+    ret->FinalizeUpdate();
+    return ret;
+  }
+
+  shared_ptr<FESpace> GetSpaceFESpace (shared_ptr<FESpace> st_fes)
+  {
+    if (auto product = AsProductSpace(st_fes))
+    {
+      Array<shared_ptr<FESpace>> components;
+      for (auto & component : product->Spaces())
+        components.Append (GetSpaceFESpace (component));
+      return ReplaceComponents (*product, components);
+    }
+    if (auto st_FES = dynamic_pointer_cast<SpaceTimeFESpace>(st_fes))
+      return st_FES->GetSpaceFESpace();
+    throw Exception("GetSpaceFESpace: " + st_fes->GetClassName() + " is not a space-time space");
+  }
+
+  void RestrictGFInTime (shared_ptr<GridFunction> st_GF, double time, shared_ptr<GridFunction> s_GF)
+  {
+    auto st_fes = st_GF->GetFESpace();
+    if (AsProductSpace(st_fes))
+    {
+      for (int i : Range(st_GF->GetNComponents()))
+        RestrictGFInTime (st_GF->GetComponent(i), time, s_GF->GetComponent(i));
+      return;
+    }
+    auto st_FES = dynamic_pointer_cast<SpaceTimeFESpace>(st_fes);
+    if (!st_FES)
+      throw Exception("RestrictGFInTime: " + st_fes->GetClassName() + " is not a space-time space");
+    switch (st_FES->GetDimension())
+    {
+      case 1: st_FES->RestrictGFInTime<double>(st_GF, time, s_GF); break;
+      case 2: st_FES->RestrictGFInTime<Vec<2>>(st_GF, time, s_GF); break;
+      case 3: st_FES->RestrictGFInTime<Vec<3>>(st_GF, time, s_GF); break;
+      default: throw Exception("cannot handle GridFunction type (dimension too large?).");
+    }
+  }
 
 }

@@ -78,10 +78,26 @@ namespace ngcomp
 
     template<typename SCAL>
     void RestrictGFInTime(shared_ptr<GridFunction> st_GF, double time, shared_ptr<GridFunction> s_GF);
-    shared_ptr<GridFunction> CreateRestrictedGF( shared_ptr<GridFunction> st_GF, double time);
     void InterpolateToP1(shared_ptr<CoefficientFunction> st_CF, shared_ptr<CoefficientFunction> tref, shared_ptr<GridFunction> st_GF);
 
   };
+
+  // The functions below also accept product spaces (exactly CompoundFESpace, as created by
+  // V*Q) and treat them component-wise: the space-time space of V*Q is (tfe*V)*(tfe*Q).
+
+  /// Space-time space of the spatial space fes: a SpaceTimeFESpace, or the product space
+  /// of the space-time spaces of the components. Without flags, every SpaceTimeFESpace
+  /// takes the flags of its spatial space.
+  shared_ptr<FESpace> CreateSpaceTimeFESpace (shared_ptr<FESpace> fes,
+                                              shared_ptr<ScalarFiniteElement<1>> tfe,
+                                              optional<Flags> flags = nullopt);
+
+  /// Spatial space of a space-time space (inverse of CreateSpaceTimeFESpace)
+  shared_ptr<FESpace> GetSpaceFESpace (shared_ptr<FESpace> st_fes);
+
+  /// Evaluate the space-time GridFunction st_GF at the reference time `time` into the
+  /// GridFunction s_GF on the spatial space
+  void RestrictGFInTime (shared_ptr<GridFunction> st_GF, double time, shared_ptr<GridFunction> s_GF);
 
 }    
 

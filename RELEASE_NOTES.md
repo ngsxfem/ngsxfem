@@ -4,6 +4,13 @@
 
 Requires NGSolve 6.2.2608.
 
+### New features
+
+- **Space-time spaces of product spaces.** `tfe * (V * Q)` (also `SpaceTimeFESpace(V * Q,
+  tfe)`) is the product space `(tfe * V) * (tfe * Q)`; before, it gave a space that could
+  not be used. `CreateTimeRestrictedGF` and `RestrictGFInTime` accept GridFunctions on
+  such product spaces (before: segmentation fault).
+
 ### Bug fixes
 
 - **`xfem.cutmg` with current NGSolve master.** NGSolve now checks the vector sizes when

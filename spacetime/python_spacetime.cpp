@@ -47,7 +47,6 @@ void ExportNgsx_spacetime(py::module &m)
   {
 
 
-    shared_ptr<SpaceTimeFESpace> ret = nullptr;
     //Flags flags = py::extract<Flags> (bpflags)();
     auto flags = CreateFlagsFromKwArgs(kwargs);
 
@@ -74,14 +73,7 @@ void ExportNgsx_spacetime(py::module &m)
     if(tfe == nullptr)
       cout << IM(1) << "Warning! tfe == nullptr" << endl;
 
-    ret = make_shared<SpaceTimeFESpace> (ma, basefes,tfe, flags);
-
-
-
-    LocalHeap lh (heapsize, "SpaceTimeFESpace::Update-heap", true);
-    ret->Update();
-    ret->FinalizeUpdate();
-    return ret;
+    return CreateSpaceTimeFESpace (basefes, tfe, flags);
   },
        py::arg("spacefes"),
        py::arg("timefe"),
@@ -97,6 +89,8 @@ spacefes : ngsolve.FESpace
   This is the spacial finite element used for the space-time discretisation.
   Both scalar and vector valued spaces might be used. An example would be
   spacefes = H1(mesh, order=order) for given mesh and order.
+  For a product space (V*Q) the product of the space-time spaces of the components
+  is returned; the further arguments apply to every component.
 
 timefe : ngsolve.FiniteElement
   This is the time finite element for the space-time discretisation. That is
@@ -200,14 +194,8 @@ Also see skip_first_node.
   // })
   .def("__mul__", [](shared_ptr<NodalTimeFE> self, shared_ptr<FESpace> fes)
   {
-    Flags flags(fes->GetFlags());
-    auto ret = make_shared<SpaceTimeFESpace> (fes->GetMeshAccess(), fes, self, fes->GetFlags());
-
-    LocalHeap lh (1000000, "SpaceTimeFESpace::Update-heap", true);
-    ret->Update();
-    ret->FinalizeUpdate();
-    return ret;
-  })
+    return CreateSpaceTimeFESpace (fes, self);
+  }, "Space-time space of the spatial space fes (see SpaceTimeFESpace)")
   ;
 
   py::class_<GCC3FE, shared_ptr<GCC3FE>,NodalTimeFE>(m, "GCC3FE")
@@ -400,9 +388,10 @@ time: double
 
    m.def("CreateTimeRestrictedGF", [](shared_ptr<GF> st_GF,double time) -> shared_ptr<GF>
    {
-     FESpace* raw_FE = (st_GF->GetFESpace()).get();
-     SpaceTimeFESpace * st_FES = dynamic_cast<SpaceTimeFESpace*>(raw_FE);
-     return st_FES->CreateRestrictedGF(st_GF,time);
+     shared_ptr<GF> s_GF = make_shared<S_GridFunction<double>> (GetSpaceFESpace(st_GF->GetFESpace()));
+     s_GF->Update();
+     RestrictGFInTime(st_GF, time, s_GF);
+     return s_GF;
    },
    py::arg("gf"),
    py::arg("reference_time") = 0.0,
@@ -410,25 +399,7 @@ time: double
 
    m.def("RestrictGFInTime", [](shared_ptr<GF> st_GF,double time,shared_ptr<GF> s_GF)
    {
-     FESpace* raw_FE = (st_GF->GetFESpace()).get();
-     SpaceTimeFESpace * st_FES = dynamic_cast<SpaceTimeFESpace*>(raw_FE);
-     if (st_FES == nullptr)
-        throw Exception("RestrictGFInTime called on a non-SpaceTimeFESpace");
-     switch (st_FES->GetDimension())
-     {
-       case 1:
-         st_FES->RestrictGFInTime<double>(st_GF,time,s_GF);
-         break;
-       case 2:
-         st_FES->RestrictGFInTime<Vec<2>>(st_GF,time,s_GF);
-         break;
-       case 3:
-         st_FES->RestrictGFInTime<Vec<3>>(st_GF,time,s_GF);
-         break;
-       default:
-         throw Exception("cannot handle GridFunction type (dimension too large?).");
-         break;
-     }
+     RestrictGFInTime(st_GF, time, s_GF);
    }, 
    py::arg("spacetime_gf"),
    py::arg("reference_time") = 0.0,
