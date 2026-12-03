@@ -42,6 +42,8 @@ namespace ngcomp
     }
 
     virtual void Update();
+    void UpdateCouplingDofArray() override;
+    void UpdateFreeDofs() override;
     virtual size_t GetNDof () const { return ndof; }
     
     virtual void GetDofNrs (ElementId ei, Array<DofId> & dnums) const;

@@ -139,24 +139,53 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
 
   void SpaceTimeFESpace :: Update()
   {
-    // some global update:
-    if(dirichlet_boundaries.Size() == 0) {
-      dirichlet_boundaries.SetSize(ma->GetNBoundaries());
-      dirichlet_boundaries.Clear();
-      for(int i = 0; i < ma->GetNBoundaries();i++) {
-          if(Vh->IsDirichletBoundary(i))
-            dirichlet_boundaries.SetBit(i);
-       }
-    }
     FESpace::Update();
     Vh->Update();
+    // the free dofs of the spatial space are used in UpdateFreeDofs
+    Vh->FinalizeUpdate();
     *testout << "Dofs in base: " << Vh->GetNDof() << endl;
 
     // number of dofs:
     ndof = (Vh->GetNDof()) * tfe->GetNDof();
     *testout << "Total number of Dofs: " << ndof << endl;
 
+    UpdateCouplingDofArray();
+  }
 
+  void SpaceTimeFESpace :: UpdateCouplingDofArray()
+  {
+    // coupling types of the spatial space, for every time dof
+    ctofdof.SetSize(0);
+    if (!Vh->CouplingTypeArrayAvailable()) return;
+    const size_t nd = Vh->GetNDof();
+    ctofdof.SetSize(ndof);
+    for (int i = 0; i < tfe->GetNDof(); i++)
+      for (size_t j = 0; j < nd; j++)
+        ctofdof[i*nd+j] = Vh->GetDofCouplingType(j);
+  }
+
+  void SpaceTimeFESpace :: UpdateFreeDofs()
+  {
+    // Dirichlet boundaries from the flags of this space, and the coupling types
+    FESpace::UpdateFreeDofs();
+
+    // Dirichlet dofs of the spatial space, for every time dof. This includes what is not
+    // described by Dirichlet boundaries, e.g. dirichletx/y/z of VectorH1.
+    const size_t nd = Vh->GetNDof();
+    auto fd = Vh->GetFreeDofs();
+    auto efd = Vh->GetFreeDofs(true);
+    for (int i = 0; i < tfe->GetNDof(); i++)
+      for (size_t j = 0; j < nd; j++)
+      {
+        if (fd && !fd->Test(j))
+        {
+          free_dofs->Clear(i*nd+j);
+          if (Vh->IsDirichletDof(j))
+            dirichlet_dofs.SetBit(i*nd+j);
+        }
+        if (efd && !efd->Test(j))
+          external_free_dofs->Clear(i*nd+j);
+      }
   }
 
   void SpaceTimeFESpace :: GetDofNrs (ElementId ei, Array<int> & dnums) const

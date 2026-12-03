@@ -5,6 +5,7 @@ space (tfe * V) * (tfe * Q). With a NumberSpace N, tfe * N are the functions of 
 import pytest
 from ngsolve import *
 from ngsolve.meshes import MakeStructured2DMesh
+from netgen.geom2d import unit_square
 from xfem import *
 
 ngsglobals.msg_level = 1
@@ -164,3 +165,52 @@ def test_stokes_time_slab(product, dirichlet):
 
     assert Integrate((gfu - u_exact)**2 * dxt, mesh) < 1e-20
     assert Integrate((gfp - p_exact)**2 * dxt, mesh) < 1e-20
+
+
+def repeated(bits, n):
+    return n * list(bits)
+
+
+def test_free_dofs_of_spatial_space():
+    """the free dofs of tfe * V are the free dofs of V, for every time dof"""
+    mesh = MakeStructured2DMesh(quads=False, nx=3, ny=3)
+    tfe = ScalarTimeFE(2)
+    nt = 3
+    # Dirichlet values for single components: not described by Dirichlet boundaries of V
+    V = VectorH1(mesh, order=2, dirichletx="left|right|bottom", dirichlety="bottom")
+    Q = H1(mesh, order=1)
+    assert 0 < sum(V.FreeDofs()) < V.ndof
+    for W in [tfe * V, V * tfe, SpaceTimeFESpace(V, tfe)]:
+        assert list(W.FreeDofs()) == repeated(V.FreeDofs(), nt)
+    for Z in [tfe * (V * Q), (tfe * V) * (tfe * Q)]:
+        assert list(Z.FreeDofs()) == repeated(V.FreeDofs(), nt) + repeated(Q.FreeDofs(), nt)
+
+    # Dirichlet boundaries given to the space-time space are added
+    Vb = H1(mesh, order=2, dirichlet="bottom")
+    Vbl = H1(mesh, order=2, dirichlet="bottom|left")
+    assert list(SpaceTimeFESpace(Vb, tfe, dirichlet="left").FreeDofs()) == repeated(Vbl.FreeDofs(), nt)
+    assert list(SpaceTimeFESpace(Vb, tfe).FreeDofs()) == repeated(Vb.FreeDofs(), nt)
+
+
+def test_coupling_types_of_spatial_space():
+    mesh = MakeStructured2DMesh(quads=False, nx=3, ny=3)
+    tfe = ScalarTimeFE(1)
+    V = H1(mesh, order=3, dirichlet="bottom")
+    W = tfe * V
+    assert [W.CouplingType(i) for i in range(W.ndof)] == 2 * [V.CouplingType(i) for i in range(V.ndof)]
+    # static condensation: the inner dofs are no external free dofs
+    assert sum(V.FreeDofs(True)) < sum(V.FreeDofs())
+    assert list(W.FreeDofs(True)) == repeated(V.FreeDofs(True), 2)
+    assert list(W.FreeDofs()) == repeated(V.FreeDofs(), 2)
+
+
+def test_free_dofs_after_refinement():
+    mesh = Mesh(unit_square.GenerateMesh(maxh=0.5))
+    tfe = ScalarTimeFE(1)
+    V = VectorH1(mesh, order=2, dirichletx="left", dirichlety="bottom")
+    W = tfe * V
+    mesh.Refine()
+    W.Update()
+    Vref = VectorH1(mesh, order=2, dirichletx="left", dirichlety="bottom")
+    assert W.ndof == 2 * Vref.ndof
+    assert list(W.FreeDofs()) == repeated(Vref.FreeDofs(), 2)
