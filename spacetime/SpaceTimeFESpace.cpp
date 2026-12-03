@@ -193,7 +193,13 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
     }
     else
     {
-      auto s_FE2 = dynamic_cast<ScalarFiniteElement<RDIM>*>(&(self->GetSpaceFESpace()->GetFE(ei,alloc)));
+      FiniteElement & fe = self->GetSpaceFESpace()->GetFE(ei,alloc);
+      auto s_FE2 = dynamic_cast<ScalarFiniteElement<RDIM>*>(&fe);
+      // the elements of a NumberSpace are no ScalarFiniteElements (NumberSpace: type "number")
+      if (!s_FE2 && self->GetSpaceFESpace()->type == "number")
+        s_FE2 = new (alloc) ConstantFE<RDIM>(fe.ElementType(), fe.GetNDof());
+      if (!s_FE2)
+        throw Exception(self->GetClassName() + ": this spatial space is not supported");
       ret_FE = new (alloc) SpaceTimeFE<RDIM>(s_FE2, t_FE, override_time, time);
     }
   }

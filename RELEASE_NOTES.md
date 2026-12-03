@@ -12,6 +12,10 @@ Requires NGSolve 6.2.2608.
   such product spaces (before: segmentation fault).
 - The time finite element of a space-time space can also be the right factor: `V * tfe`,
   `(V * Q) * tfe`, `(V * tfe) * (Q * tfe)`.
+- **`tfe * NumberSpace(mesh)`**: space-time space of functions that depend on time only,
+  e.g. as Lagrange multiplier that fixes the mean value of the pressure at every time
+  (`tfe * (V * Q * N)`); before: segmentation fault in the assembly. Spatial spaces that
+  `SpaceTimeFESpace` does not support now raise an exception instead.
 - New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
   problem on a moving domain with an unfitted space-time Taylor-Hood discretization
   (DG in time, Algoim-based geometry approximation).

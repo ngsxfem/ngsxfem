@@ -1,6 +1,6 @@
 """
 Space-time finite element spaces of product spaces: tfe * (V * Q) is the product
-space (tfe * V) * (tfe * Q).
+space (tfe * V) * (tfe * Q). With a NumberSpace N, tfe * N are the functions of time.
 """
 import pytest
 from ngsolve import *
@@ -99,33 +99,66 @@ def test_time_restriction_of_product_space_gridfunction():
         RestrictGFInTime(spacetime_gf=gfup_t, reference_time=1, space_gf=gfup_t)
 
 
-@pytest.mark.parametrize("product", ["tfe * (V * Q)", "(tfe * V) * (tfe * Q)"])
-def test_stokes_time_slab(product):
-    """One time slab of a DG-in-time Stokes discretization (Taylor-Hood in space) with a
-    solution in the discrete space: Poiseuille flow with a flow rate that is linear in time."""
+def test_number_space_gives_functions_of_time():
     mesh, V, Q = taylor_hood()
+    N = NumberSpace(mesh)
+    fes = ScalarTimeFE(2) * N
+    assert fes.ndof == 3 and fes.spaceFES == N
+    gf = GridFunction(fes)
+    gf.Set(1 + tref**2)
+    assert list(gf.vec) == pytest.approx([1, 1.25, 2])
+
+    dxt = dxtref(mesh, time_order=4)
+    assert Integrate((gf - (1 + tref**2))**2 * dxt, mesh) < 1e-20
+    assert Integrate((dtref(gf) - 2 * tref)**2 * dxt, mesh) < 1e-20
+    assert Integrate(gf * dxtref(mesh, time_order=4, vb=BND), mesh) == pytest.approx(4 * 4 / 3)
+    assert Integrate(fix_tref(gf, 1) * dmesh(mesh, tref=1), mesh) == pytest.approx(2)
+    assert list(CreateTimeRestrictedGF(gf, 0.3).vec) == pytest.approx([1.09])
+
+    # on a moving domain {x < 0.5 + 0.2 t}: int_0^1 (1 + t^2) (0.5 + 0.2 t) dt
+    lset = GridFunction(ScalarTimeFE(1) * H1(mesh, order=1))
+    lset.Set(x - 0.5 - 0.2 * tref)
+    assert Integrate(gf * dCut(lset, NEG, time_order=4), mesh) == pytest.approx(49 / 60)
+
+    with pytest.raises(Exception, match="spatial space is not supported"):
+        fes = ScalarTimeFE(1) * HDiv(mesh, order=1)
+        Integrate(GridFunction(fes) * dxt, mesh)
+
+
+@pytest.mark.parametrize("product, dirichlet", [("tfe * (V * Q)", "left|bottom|top"),
+                                                ("(tfe * V) * (tfe * Q)", "left|bottom|top"),
+                                                ("tfe * (V * Q * N)", ".*")])
+def test_stokes_time_slab(product, dirichlet):
+    """One time slab of a DG-in-time Stokes discretization (Taylor-Hood in space) with a
+    solution in the discrete space: Poiseuille flow with a flow rate that is linear in time.
+    The pressure is fixed by the outflow condition on the right or, with Dirichlet conditions
+    on the whole boundary, by its mean value at every time (Lagrange multiplier in tfe * N)."""
+    mesh, V, Q = taylor_hood(dirichlet)
+    N = NumberSpace(mesh)
     tfe = ScalarTimeFE(1)
     st_fes = eval(product)
     delta_t = 0.5
     u_exact = CF(((1 + tref) * y * (1 - y), 0))
-    p_exact = -2 * (1 + tref) * (x - 1)
+    p_exact = -2 * (1 + tref) * (x - (1 if dirichlet != ".*" else 0.5))
     coeff_f = CF((1 / delta_t * y * (1 - y), 0))
 
-    (u, p), (v, q) = st_fes.TnT()
+    (u, p, *lam), (v, q, *mu) = st_fes.TnT()
     dxt = delta_t * dxtref(mesh, time_order=2)
     dxold = dmesh(mesh, tref=0)
 
     a = BilinearForm(st_fes)
     a += (1 / delta_t * dtref(u) * v + InnerProduct(grad(u), grad(v)) - div(v) * p - div(u) * q) * dxt
     a += u * v * dxold
+    if lam:
+        a += (lam[0] * q + mu[0] * p) * dxt
     a.Assemble()
     f = LinearForm(st_fes)
     f += coeff_f * v * dxt + fix_tref(u_exact, 0) * v * dxold
     f.Assemble()
 
     gfup = GridFunction(st_fes)
-    gfu, gfp = gfup.components
-    gfu.Set(u_exact, definedon=mesh.Boundaries("left|bottom|top"))
+    gfu, gfp = gfup.components[0:2]
+    gfu.Set(u_exact, definedon=mesh.Boundaries(dirichlet))
     f.vec.data -= a.mat * gfup.vec
     gfup.vec.data += a.mat.Inverse(st_fes.FreeDofs()) * f.vec
 

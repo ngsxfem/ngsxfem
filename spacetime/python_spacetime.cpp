@@ -91,6 +91,8 @@ spacefes : ngsolve.FESpace
   spacefes = H1(mesh, order=order) for given mesh and order.
   For a product space (V*Q) the product of the space-time spaces of the components
   is returned; the further arguments apply to every component.
+  With a NumberSpace the functions of the space-time space depend on time only
+  (e.g. as Lagrange multiplier for a mean value constraint at every time).
 
 timefe : ngsolve.FiniteElement
   This is the time finite element for the space-time discretisation. That is
