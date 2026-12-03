@@ -4,8 +4,20 @@
 
 Requires NGSolve 6.2.2608.
 
+### New features
+
+- **`DrawDC` draws only one part of the domain** if `fneg` or `fpos` is `None`, e.g.
+  `DrawDC(lsetp1, u, None, mesh, "u", deformation=deformation)` for an unfitted problem
+  on the domain where the level set function is negative. In the webgui the function is
+  cut off at the interface (for every pixel, in the fragment shader) and the mesh lines of
+  the elements without a drawn part are hidden; `Redraw` follows a level set function
+  that changes. In the Netgen GUI the function is zero in the other part (as with
+  `fpos=0` before). The demos of unfitted problems on one domain use it.
+
 ### Bug fixes
 
+- The color map of `DrawDC` in the webgui (autoscale) is that of the drawn function.
+  Before, the values of the level set function were taken into account as well.
 - **`xfem.cutmg` with current NGSolve master.** NGSolve now checks the vector sizes when
   operators are applied from Python. The multigrid (`MultiGridCL`) applied the matrices,
   smoothers and the coarse grid inverse of the coarser levels to vectors of the finest

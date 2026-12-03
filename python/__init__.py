@@ -655,6 +655,13 @@ def DrawDiscontinuous_std(StdDraw,levelset, fneg, fpos, *args, **kwargs):
         StdDraw(cf,*args,**kwargs)
         return dummy_scene
 
+    kwargs.pop("active_elements", None)
+    # parts of the domain cannot be hidden here: zero instead
+    if fneg is None:
+        fneg = 0 * CoefficientFunction(fpos)
+    if fpos is None:
+        fpos = 0 * CoefficientFunction(fneg)
+
     if "deformation" in kwargs and StdDraw.__module__ == "ngsolve.solve":
         args2 = list(args[:])
         args2[1] = "deformation_"+args[1]
@@ -664,23 +671,131 @@ def DrawDiscontinuous_std(StdDraw,levelset, fneg, fpos, *args, **kwargs):
         kwargs["sd"] = 5
         
     return StdDrawWithDummyScene(IfPos(levelset,fpos,fneg),*args,**kwargs)
-    
+
+
+class DrawDCData:
+    """
+What DrawDC draws in the webgui: fneg where the level set function is negative and fpos
+where it is positive. With fneg = None or fpos = None this part of the domain is not drawn.
+
+The function values and the level set function are the three components of `values`. The
+choice between them is made in the fragment shader (`eval_function`), i.e. for every pixel.
+    """
+
+    # The webgui puts eval_function into a "#define" of the fragment shader. What follows the
+    # first line is shader source code: no pixel where value.z (level set function) is positive.
+    hide_shader = ("xfemHide(value)\n"
+                   "precision highp float;\n"
+                   "vec3 xfemHide(vec3 value) { if (value.z > 0.0) discard; return vec3(value.xy, 0.0); }")
+
+    def __init__(self, mesh, levelset, fneg, fpos, active_elements=None):
+        self.mesh = mesh.mesh if isinstance(mesh, ngsolve.Region) else mesh
+        levelset = CoefficientFunction(levelset)
+        if fneg is not None and fpos is not None:
+            self.lset_hide = None
+            self.values = CoefficientFunction((levelset, fpos, fneg))
+            self.eval_function = "value.x>0.0?value.y:value.z"
+            self.eval = 0
+            self.drawn = IfPos(levelset, fpos, fneg)
+            return
+
+        f = CoefficientFunction(fpos if fneg is None else fneg)
+        # positive where nothing is drawn
+        self.lset_hide = -levelset if fneg is None else levelset
+        # The mesh lines are not drawn where the first component is not a number: on the
+        # elements without a drawn part
+        self.mark_active_elements = active_elements is None
+        self.active_elements = BitArray(self.mesh.ne) if active_elements is None else active_elements
+        if self.mesh.dim == 2:
+            hidden_element = 0.5 - BitArrayCF(self.active_elements)
+        else:
+            # function for volume and surface elements: 1 on the active elements (and on
+            # the elements that have only vertices of active elements)
+            self.active_vertices = GridFunction(H1(self.mesh, order=1))
+            hidden_element = 1 - 1e-8 - self.active_vertices
+        f_or_nan = IfPos(hidden_element, CoefficientFunction(tuple(f.dim * [float("nan")])), f)
+        if f.dim == 1:
+            self.values = CoefficientFunction((f_or_nan, 0, self.lset_hide))
+            self.eval = 0
+        else:
+            # the norm of the vector
+            self.values = CoefficientFunction((f_or_nan, self.lset_hide))
+            self.eval = 3
+        self.eval_function = self.hide_shader
+        self.drawn = IfPos(self.lset_hide, float("nan"), ngsolve.Norm(f) if f.dim > 1 else f)
+
+    def Lattice(self, order):
+        """The points (i/order, j/order, k/order) of the reference elements"""
+        lattice = [i / order for i in range(order + 1)]
+        inside = {ngsolve.ET.TRIG: lambda x, y, z: x + y < 1 + 1e-9,
+                  ngsolve.ET.QUAD: lambda x, y, z: True,
+                  ngsolve.ET.TET: lambda x, y, z: x + y + z < 1 + 1e-9,
+                  ngsolve.ET.PRISM: lambda x, y, z: x + y < 1 + 1e-9,
+                  ngsolve.ET.PYRAMID: lambda x, y, z: max(x, y) + z < 1 + 1e-9,
+                  ngsolve.ET.HEX: lambda x, y, z: True}
+        rules = {}
+        for et in inside:
+            points = [(x, y, z) for x in lattice for y in lattice
+                      for z in (lattice if et not in (ngsolve.ET.TRIG, ngsolve.ET.QUAD) else [0])
+                      if inside[et](x, y, z)]
+            rules[et] = ngsolve.IntegrationRule(points=points, weights=len(points) * [1])
+        return rules
+
+    def Update(self, order):
+        """
+        Marks the elements with a drawn part (unless active_elements are given): those with
+        a point of the lattice where the level set function has the sign of the drawn part
+        """
+        if self.lset_hide is None:
+            return
+        if self.mark_active_elements:
+            drawn_points = ngsolve_Integrate(IfPos(self.lset_hide, 0, 1) * ngsolve.dx(intrules=self.Lattice(order)),
+                                             self.mesh, element_wise=True)
+            self.active_elements[:] = BitArray((drawn_points.NumPy() > 0).tolist())
+        if self.mesh.dim == 3:
+            fes = self.active_vertices.space
+            ones = self.active_vertices.vec.CreateVector()
+            ones[:] = 1
+            self.active_vertices.vec.data = ngsolve.Projector(GetDofsOfElements(fes, self.active_elements), True) * ones
+
+    def MinMax(self, order):
+        """Minimum and maximum of the drawn function at the points of the lattice"""
+        values = self.drawn(self.mesh.MapToAllElements(self.Lattice(order), VOL)).flatten()
+        values = values[values == values]
+        return (min(values), max(values)) if len(values) else None
+
+
+def DrawDCWebguiData(data, args, kwargs):
+    """Render data of DrawDCData (see netgen.webgui.register_draw_type), also for every Redraw"""
+    import ngsolve.webgui  # registers the function for a CoefficientFunction
+    from netgen.webgui import _registered_draw_types
+    order = max(kwargs["order"], 1)
+    data.Update(order)
+    render_data = _registered_draw_types[CoefficientFunction](data.values, args, kwargs)
+    # not the minimum and maximum of all components of data.values
+    minmax = data.MinMax(order)
+    if minmax is not None:
+        render_data["funcmin"], render_data["funcmax"] = minmax
+    return render_data
+
+
 def DrawDiscontinuous_webgui(WebGuiDraw,levelset, fneg, fpos, *args, **kwargs):
-    fneg = CoefficientFunction(fneg)
-    fpos = CoefficientFunction(fpos)
-    if fneg.dim > 1 or fpos.dim > 1:
-        print("webgui discontinuous vis only for scalar functions a.t.m., switching to IfPos variant")
-    else:
-        # The CF has funcdim=3, so the webgui defaults to eval="norm" which computes
-        # sqrt(3)*|expr| instead of the desired custom expression result.
-        # Setting eval=0 in gui_settings selects the first component (= custom expr result)
-        # as the default display mode.
-        settings = dict(kwargs.pop("settings", {}))
-        settings.setdefault("eval", 0)
-        return WebGuiDraw(CoefficientFunction((levelset,fpos,fneg)),
-                          eval_function="value.x>0.0?value.y:value.z",
-                          settings=settings,*args,**kwargs)
-    return DrawDiscontinuous_std(WebGuiDraw,levelset, fneg, fpos, *args, **kwargs)
+    if fneg is None and fpos is None:
+        raise Exception("fneg and fpos are None: nothing to draw")
+    # three components: level set function and two scalar functions or one with two components
+    dims = [CoefficientFunction(f).dim for f in (fneg, fpos) if f is not None]
+    if sum(dims) > 2:
+        print("webgui discontinuous vis only for scalar functions (or functions with two components "
+              "if one of fneg and fpos is None) a.t.m., switching to IfPos variant")
+        return DrawDiscontinuous_std(WebGuiDraw,levelset, fneg, fpos, *args, **kwargs)
+
+    from netgen.webgui import register_draw_type
+    register_draw_type(DrawDCData)(DrawDCWebguiData)
+    data = DrawDCData(args[0], levelset, fneg, fpos, kwargs.pop("active_elements", None))
+    # The webgui defaults to eval="norm" for functions with three components
+    settings = dict(kwargs.pop("settings", {}))
+    settings.setdefault("eval", data.eval)
+    return WebGuiDraw(data, eval_function=data.eval_function, settings=settings, *args, **kwargs)
 
 from functools import partial
 def MakeDiscontinuousDraw(Draw):
@@ -700,15 +815,28 @@ Generates a Draw-like visualization function. If Draw is from the webgui, a spec
     ----------
     levelset : CoefficientFunction
         (scalar) CoefficientFunction that describes the (implicit) geometry 
-    fneg : CoefficientFunction
+    fneg : CoefficientFunction or None
         CoefficientFunction that is evaluated where the level set function is negative
-    fpos : CoefficientFunction
+    fpos : CoefficientFunction or None
         CoefficientFunction that is evaluated where the level set function is positive
+
+        With fneg = None or fpos = None only the other part of the domain is drawn
+        (unfitted problems on one domain): In the webgui the function is cut off at the
+        interface and the mesh lines of the elements without a drawn part are hidden.
+        In the Netgen GUI the function is zero in the other part.
         
     deformation : deformation (optional)
         (vectorial) CoefficientFunction that describes the deformation of the background mesh
+    active_elements : BitArray (optional)
+        elements with a drawn part if fneg or fpos is None, e.g. HASNEG elements of a
+        CutInfo. By default these are the elements where the level set function has the
+        corresponding sign in one of the points where the webgui evaluates it.
     *remainder* : *
-        all remainder arguments are passed to """ +Draw.__module__ +".Draw"
+        all remainder arguments are passed to """ +Draw.__module__ +""".Draw
+
+    Example: the function u on the domain where the level set function is negative
+    >>> DrawDC(lsetp1, u, None, mesh, "u", deformation=deformation)
+    """
     return ret
 
 class NoDeformation:
@@ -770,20 +898,21 @@ widget slider.
             cf1 (CoefficientFunction): level set function
             cf2 (CoefficientFunction): function to draw where lset is negative
             cf3 (CoefficientFunction): function to draw where lset is positive
+            (cf2 or cf3 can be None: this part of the domain is not drawn, cf. DrawDC)
             mesh (Mesh): Mesh
 
         Returns:
             widget element that allows to vary the reference time. 
         """
         DrawDC = MakeDiscontinuousDraw(Draw)
-        if not isinstance(cf1,CoefficientFunction):
-            cf1=CoefficientFunction(cf1)
-        if not isinstance(cf2,CoefficientFunction):
-            cf2=CoefficientFunction(cf2)
-        if not isinstance(cf3,CoefficientFunction):
-            cf3=CoefficientFunction(cf3)
         ts = Parameter(0)
-        scene = DrawDC(fix_tref(cf1,ts),fix_tref(cf2,ts),fix_tref(cf3,ts),mesh,*args,**kwargs); 
+        def fix_ts(cf):
+            if cf is None:
+                return None
+            if not isinstance(cf,CoefficientFunction):
+                cf=CoefficientFunction(cf)
+            return fix_tref(cf,ts)
+        scene = DrawDC(fix_ts(cf1),fix_ts(cf2),fix_ts(cf3),mesh,*args,**kwargs); 
         def UpdateTime(time): 
             ts.Set(time); scene.Redraw()
         return interact(UpdateTime,time=FloatSlider(description="tref:", 

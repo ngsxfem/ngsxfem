@@ -143,6 +143,9 @@ add_test(NAME pytests_elementlayers COMMAND ${NETGEN_PYTHON_EXECUTABLE} -m pytes
 add_test(NAME pytests_algoim COMMAND ${NETGEN_PYTHON_EXECUTABLE} -m pytest
   "${PROJECT_SOURCE_DIR}/tests/pytests/test_algoim.py" WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tests")
 
+add_test(NAME pytests_drawdc COMMAND ${NETGEN_PYTHON_EXECUTABLE} -m pytest
+  "${PROJECT_SOURCE_DIR}/tests/pytests/test_drawdc.py" WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tests")
+
 
 install( FILES
   ngsxfem_report.py
