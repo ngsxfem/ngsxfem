@@ -17,8 +17,8 @@ Requires NGSolve 6.2.2608.
   (`tfe * (V * Q * N)`); before: segmentation fault in the assembly. Spatial spaces that
   `SpaceTimeFESpace` does not support now raise an exception instead.
 - New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
-  problem on a moving domain with an unfitted space-time Taylor-Hood discretization
-  (DG in time, Algoim-based geometry approximation).
+  problem in a box around a moving obstacle with an unfitted space-time Taylor-Hood
+  discretization (DG in time, Nitsche, mean value of the pressure with `tfe * N`).
 
 ### Bug fixes
 
