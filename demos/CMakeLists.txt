@@ -20,6 +20,7 @@ install( FILES
   spacetime/spacetime_vtk.py
   spacetime/spacetimeCG_unfitted.py
   spacetime/spacetimeDG_unfitted.py
+  spacetime/spacetimeDG_unfitted_stokes.py
   spacetime/spacetimeDG_fitted.py
   DESTINATION ${XFEM_INSTALL_DIR_RES}/ngsxfem/spacetime
 )
