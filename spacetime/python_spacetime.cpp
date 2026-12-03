@@ -19,6 +19,7 @@
 // #include "../lsetcurving/shiftedevaluate.hpp"
 // #include "../utils/error.hpp"
 #include "../spacetime/SpaceTimeFE.hpp"
+#include "../spacetime/SpaceTimeHDivFE.hpp"
 #include "../spacetime/SpaceTimeFESpace.hpp"
 #include "../spacetime/diffopDt.hpp"
 #include "../spacetime/diffopFixt.hpp"
@@ -93,6 +94,8 @@ spacefes : ngsolve.FESpace
   is returned; the further arguments apply to every component.
   With a NumberSpace the functions of the space-time space depend on time only
   (e.g. as Lagrange multiplier for a mean value constraint at every time).
+  With HDiv the functions are mapped with the Piola transformation as in space
+  (operators: div, grad, dt, fix_tref).
 
 timefe : ngsolve.FiniteElement
   This is the time finite element for the space-time discretisation. That is
@@ -271,7 +274,13 @@ ngsxfem.__init__ defines tref.
     const int SpaceD = self->GetFESpace()->GetSpatialDimension();
     auto stfes = dynamic_pointer_cast<SpaceTimeFESpace> (self->GetFESpace());
 
-    if(!use_FixAnyTime && (time == 0.0 || time == 1.0))
+    if (stfes->IsHDiv())
+    {
+      Switch<3> (SpaceD-1, [&] (auto SD) {
+        diffopfixt = make_shared<DiffOpFixTimeHDiv<SD.value+1>> (time);
+      });
+    }
+    else if(!use_FixAnyTime && (time == 0.0 || time == 1.0))
     {
       Switch<2> (int(time), [&] (auto TT) {
         Switch<2> (SpaceD-1, [&] (auto SD) {
@@ -348,7 +357,13 @@ time: Parameter or double
      shared_ptr<DifferentialOperator> diffopfixt;
      const int SpaceD = self->GetFESpace()->GetSpatialDimension();
      auto stfes = dynamic_pointer_cast<SpaceTimeFESpace> (self->GetFESpace());
-     if(time == 0.0 || time == 1.0)
+     if (stfes->IsHDiv())
+     {
+      Switch<3> (SpaceD-1, [&] (auto SD) {
+        diffopfixt = make_shared<DiffOpFixTimeHDiv<SD.value+1>> (time);
+      });
+     }
+     else if(time == 0.0 || time == 1.0)
      {
       if (SpaceD < 2) throw Exception("Requested time not implemented yet.");
       Switch<2> (int(time), [&] (auto TT) {

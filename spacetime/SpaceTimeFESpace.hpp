@@ -25,6 +25,7 @@ namespace ngcomp
     double time;
     bool override_time = false;
     bool vectorh1l2;
+    bool hdiv;
   public:
 
     SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FESpace> aVh, shared_ptr<ScalarFiniteElement<1>> atfe, const Flags & flags);
@@ -32,6 +33,7 @@ namespace ngcomp
     shared_ptr<FESpace> GetSpaceFESpace() const { return Vh; }
 
     bool IsVectorH1L2() const { return vectorh1l2; }
+    bool IsHDiv() const { return hdiv; }
 
     // destructor
     virtual ~SpaceTimeFESpace ();

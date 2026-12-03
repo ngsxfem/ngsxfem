@@ -6,6 +6,7 @@
 /*********************************************************************/
 
 #include "SpaceTimeFE.hpp"
+#include "SpaceTimeHDivFE.hpp"
 #include <nginterface.h>
 #include "SpaceTimeFESpace.hpp"
 
@@ -50,8 +51,25 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
     if (vh1space || vl2space)
       vectorh1l2 = true;
 
+    hdiv = dynamic_pointer_cast<HDivHighOrderFESpace>(Vh) != nullptr;
+
     // needed to draw solution function
-    if (vectorh1l2)
+    if (hdiv)
+    {
+      // the differential operators of HDiv apply the Piola transformation to the shape
+      // functions of the element, also to those of a space-time element
+      Switch<3> (ma->GetDimension()-1, [&] (auto SDIM) {
+          constexpr int SDIM1 = SDIM+1;
+          evaluator[VOL] = make_shared<T_DifferentialOperator<DiffOpIdHDiv<SDIM1>>>();
+          flux_evaluator[VOL] = make_shared<T_DifferentialOperator<DiffOpDivHDiv<SDIM1>>>();
+          evaluator[BND] = make_shared<T_DifferentialOperator<DiffOpIdVecHDivBoundary<SDIM1>>>();
+          additional_evaluators.Set ("grad", make_shared<T_DifferentialOperator<DiffOpGradientHDiv<SDIM1>>>());
+          additional_evaluators.Set ("dt", make_shared<T_DifferentialOperator<DiffOpDtHDiv<SDIM1>>>());
+          additional_evaluators.Set ("fix_tref_bottom", make_shared<DiffOpFixTimeHDiv<SDIM1>>(0.0));
+          additional_evaluators.Set ("fix_tref_top", make_shared<DiffOpFixTimeHDiv<SDIM1>>(1.0));
+      });
+    }
+    else if (vectorh1l2)
     {
       Switch<3> (ma->GetDimension()-1, [&] (auto SDIM) {
           constexpr int SDIM1 = SDIM+1;
@@ -90,7 +108,7 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
         });
       });
     }
-    else
+    else if (!hdiv)
     {
       if (vectorh1l2)
       {
@@ -223,6 +241,16 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
     else
     {
       FiniteElement & fe = self->GetSpaceFESpace()->GetFE(ei,alloc);
+      if (auto hdiv_FE = dynamic_cast<HDivFiniteElement<RDIM>*>(&fe))
+      {
+        ret_FE = new (alloc) SpaceTimeHDivFE<RDIM>(*hdiv_FE, TimeFactor(*t_FE, override_time, time));
+        return;
+      }
+      if (auto hdiv_normal_FE = dynamic_cast<HDivNormalFiniteElement<RDIM>*>(&fe))
+      {
+        ret_FE = new (alloc) SpaceTimeHDivNormalFE<RDIM>(*hdiv_normal_FE, TimeFactor(*t_FE, override_time, time));
+        return;
+      }
       auto s_FE2 = dynamic_cast<ScalarFiniteElement<RDIM>*>(&fe);
       // the elements of a NumberSpace are no ScalarFiniteElements (NumberSpace: type "number")
       if (!s_FE2 && self->GetSpaceFESpace()->type == "number")

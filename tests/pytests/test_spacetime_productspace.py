@@ -122,7 +122,7 @@ def test_number_space_gives_functions_of_time():
     assert Integrate(gf * dCut(lset, NEG, time_order=4), mesh) == pytest.approx(49 / 60)
 
     with pytest.raises(Exception, match="spatial space is not supported"):
-        fes = ScalarTimeFE(1) * HDiv(mesh, order=1)
+        fes = ScalarTimeFE(1) * HCurl(mesh, order=1)
         Integrate(GridFunction(fes) * dxt, mesh)
 
 

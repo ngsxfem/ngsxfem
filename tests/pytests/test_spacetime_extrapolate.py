@@ -87,24 +87,27 @@ def test_time_finite_elements_differ():
     assert error2(gfu_next, (1 + 7 / 3) * x + 1.5 * y, mesh) < 1e-20
 
 
-def test_product_space():
+def test_product_space_and_hdiv():
     mesh = MakeStructured2DMesh(quads=False, nx=3, ny=3)
-    V, Q, N = VectorH1(mesh, order=2, dirichlet="left"), H1(mesh, order=1), NumberSpace(mesh)
+    V, Q, N = HDiv(mesh, order=2), L2(mesh, order=1), NumberSpace(mesh)
+    X = VectorH1(mesh, order=2, dirichlet="left")
     tfe = ScalarTimeFE(2)
-    fes = tfe * (V * Q * N)
+    fes = tfe * (V * Q * X * N)
     gf, gf_next = GridFunction(fes), GridFunction(fes)
 
     def exact(t):
-        return [CF((t * x**2, t**2 * y)), (1 + t**2) * x, CF(3 - t**2)]
+        return [CF((t**2 * y**2 + x, (1 - t) * x * y)), (1 + t**2) * x,
+                CF((t * x**2, t**2 * y)), CF(3 - t**2)]
 
     for component, func in zip(gf.components, exact(tref)):
         component.Set(func)
     ExtrapolateGFInTime(gf, gf_next)
     for component, func in zip(gf_next.components, exact(1 + tref)):
         assert error2(component, func, mesh) < 1e-20
+    assert Integrate((div(gf_next.components[0]) - 1 + tref * x)**2 * dxtref(mesh, time_order=4), mesh) < 1e-20
 
     # the time finite elements of the components may differ
-    gf_next = GridFunction((ScalarTimeFE(3) * V) * (tfe * Q) * (ScalarTimeFE(4) * N))
+    gf_next = GridFunction((ScalarTimeFE(3) * V) * (tfe * Q) * (ScalarTimeFE(4) * X) * (tfe * N))
     ExtrapolateGFInTime(gf, gf_next, interval_to=(-1, 0))
     for component, func in zip(gf_next.components, exact(tref - 1)):
         assert error2(component, func, mesh) < 1e-20

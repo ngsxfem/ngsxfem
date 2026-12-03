@@ -16,6 +16,13 @@ Requires NGSolve 6.2.2608.
   e.g. as Lagrange multiplier that fixes the mean value of the pressure at every time
   (`tfe * (V * Q * N)`); before: segmentation fault in the assembly. Spatial spaces that
   `SpaceTimeFESpace` does not support now raise an exception instead.
+- **`tfe * HDiv(mesh)`**: space-time spaces of H(div)-conforming spaces, also as
+  components of product spaces, e.g. for H(div)-conforming DG discretizations of the
+  (Navier-)Stokes equations in space-time. The functions are mapped with the Piola
+  transformation; `div`, `grad`/`Grad`, `dtref`, `fix_tref`, `CreateTimeRestrictedGF`
+  and `RestrictGFInTime` are available. On a mesh that moves in time (space-time mesh
+  deformation) `dtref` is the derivative along the trajectories of the mesh points, as
+  for scalar functions; it includes the time derivative of the Piola transformation.
 - **`ExtrapolateGFInTime(gf_from, gf_to, interval_from=(0, 1), interval_to=(1, 2))`**:
   extrapolation in time from one space-time GridFunction to another one, e.g. as initial
   guess or for the linearization on the next time slab. `gf_from` is a polynomial in time
