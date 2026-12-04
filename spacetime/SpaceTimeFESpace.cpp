@@ -443,87 +443,166 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
     }
   }
 
-  // gf_to = sum_i T(j,i) gf_from(i) for the coefficients (in time) of every spatial unknown.
-  // T: L2 projection (on the reference interval of to_tfe) of the shape functions of from_tfe
-  // at the reference times tau(t) = tau0 + t * dtau
-  static Matrix<double> TimeTransferMatrix (const ScalarFiniteElement<1> & from_tfe,
-                                            const ScalarFiniteElement<1> & to_tfe,
-                                            double tau0, double dtau)
+  // L2 projection in time (on the reference interval of tfe) of n functions of the reference
+  // time, polynomials of degree `order`: column i has the coefficients of function i.
+  // functions(t, values) evaluates them.
+  template <typename FUNC>
+  static Matrix<double> ProjectInTime (const ScalarFiniteElement<1> & tfe, int n, int order,
+                                       FUNC functions)
   {
-    const int nfrom = from_tfe.GetNDof(), nto = to_tfe.GetNDof();
-    Matrix<double> mass(nto, nto), rhs(nto, nfrom);
-    Vector<double> shape_from(nfrom), shape_to(nto);
+    const int ndof = tfe.GetNDof();
+    Matrix<double> mass(ndof, ndof), rhs(ndof, n);
+    Vector<double> shape(ndof), values(n);
     mass = 0.0;
     rhs = 0.0;
-    IntegrationRule ir(ET_SEGM, to_tfe.Order() + max(to_tfe.Order(), from_tfe.Order()));
+    IntegrationRule ir(ET_SEGM, tfe.Order() + max(tfe.Order(), order));
     for (auto & ip : ir)
     {
-      to_tfe.CalcShape (ip, shape_to);
-      // the shape functions are polynomials: also outside of the reference interval
-      from_tfe.CalcShape (IntegrationPoint(tau0 + ip(0) * dtau), shape_from);
-      mass += ip.Weight() * shape_to * Trans(shape_to);
-      rhs += ip.Weight() * shape_to * Trans(shape_from);
+      tfe.CalcShape (ip, shape);
+      functions (ip(0), values);
+      mass += ip.Weight() * shape * Trans(shape);
+      rhs += ip.Weight() * shape * Trans(values);
     }
     CalcInverse (mass);
     return mass * rhs;
   }
 
-  void ExtrapolateGFInTime (shared_ptr<GridFunction> gf_from, shared_ptr<GridFunction> gf_to,
-                            double from_begin, double from_end, double to_begin, double to_end)
+  // Radau polynomial of degree `order` on (0,1): R(0) = 1, R(1) = 0, orthogonal to the
+  // polynomials of degree order - 2
+  static double RadauPolynomial (int order, double t)
   {
-    auto from_fes = gf_from->GetFESpace();
-    auto to_fes = gf_to->GetFESpace();
-    if (AsProductSpace(from_fes) || AsProductSpace(to_fes))
-    {
-      if (!AsProductSpace(from_fes) || !AsProductSpace(to_fes)
-          || gf_from->GetNComponents() != gf_to->GetNComponents())
-        throw Exception("ExtrapolateGFInTime: the product spaces " + from_fes->GetClassName()
-                        + " and " + to_fes->GetClassName() + " do not match");
-      for (int i : Range(gf_from->GetNComponents()))
-        ExtrapolateGFInTime (gf_from->GetComponent(i), gf_to->GetComponent(i),
-                             from_begin, from_end, to_begin, to_end);
-      return;
-    }
-    auto from_FES = dynamic_pointer_cast<SpaceTimeFESpace>(from_fes);
-    auto to_FES = dynamic_pointer_cast<SpaceTimeFESpace>(to_fes);
+    Vector<double> legendre(order + 1);
+    LegendrePolynomial::Eval (order, 2 * t - 1, legendre);
+    return (order % 2 ? -0.5 : 0.5) * (legendre(order) - legendre(order - 1));
+  }
+
+  // true if gf_from and gf_to are on product spaces (with matching components)
+  static bool AreOnProductSpaces (const string & caller, const GridFunction & gf_from,
+                                  const GridFunction & gf_to)
+  {
+    auto from_fes = gf_from.GetFESpace();
+    auto to_fes = gf_to.GetFESpace();
+    if (!AsProductSpace(from_fes) && !AsProductSpace(to_fes))
+      return false;
+    if (!AsProductSpace(from_fes) || !AsProductSpace(to_fes)
+        || gf_from.GetNComponents() != gf_to.GetNComponents())
+      throw Exception(caller + ": the product spaces " + from_fes->GetClassName()
+                      + " and " + to_fes->GetClassName() + " do not match");
+    return true;
+  }
+
+  static void CheckSpatialSpaces (const string & caller, const FESpace & from_Vh, const FESpace & to_Vh)
+  {
+    if (from_Vh.IsComplex() || to_Vh.IsComplex())
+      throw Exception(caller + ": complex spaces are not supported");
+    if (from_Vh.GetNDof() != to_Vh.GetNDof() || from_Vh.GetDimension() != to_Vh.GetDimension()
+        || from_Vh.GetClassName() != to_Vh.GetClassName())
+      throw Exception(caller + ": the spatial spaces " + from_Vh.GetClassName() + " and "
+                      + to_Vh.GetClassName() + " of the GridFunctions do not match");
+  }
+
+  // the SpaceTimeFESpaces of two space-time GridFunctions with the same spatial space
+  static auto SpaceTimeSpaces (const string & caller, const GridFunction & gf_from,
+                               const GridFunction & gf_to)
+  {
+    auto from_FES = dynamic_pointer_cast<SpaceTimeFESpace>(gf_from.GetFESpace());
+    auto to_FES = dynamic_pointer_cast<SpaceTimeFESpace>(gf_to.GetFESpace());
     if (!from_FES || !to_FES)
-      throw Exception("ExtrapolateGFInTime: " + (from_FES ? to_fes : from_fes)->GetClassName()
+      throw Exception(caller + ": " + (from_FES ? gf_to : gf_from).GetFESpace()->GetClassName()
                       + " is not a space-time space");
-    if (from_fes->IsComplex() || to_fes->IsComplex())
-      throw Exception("ExtrapolateGFInTime: complex spaces are not supported");
-    if (from_end == from_begin)
-      throw Exception("ExtrapolateGFInTime: the time interval of gf_from is empty");
-    auto from_Vh = from_FES->GetSpaceFESpace();
-    auto to_Vh = to_FES->GetSpaceFESpace();
-    if (from_Vh->GetNDof() != to_Vh->GetNDof() || from_Vh->GetDimension() != to_Vh->GetDimension()
-        || from_Vh->GetClassName() != to_Vh->GetClassName())
-      throw Exception("ExtrapolateGFInTime: the spatial spaces " + from_Vh->GetClassName() + " and "
-                      + to_Vh->GetClassName() + " of the two GridFunctions do not match");
+    CheckSpatialSpaces (caller, *from_FES->GetSpaceFESpace(), *to_FES->GetSpaceFESpace());
+    return make_pair(from_FES, to_FES);
+  }
 
-    auto from_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(from_FES->GetTimeFE());
-    auto to_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(to_FES->GetTimeFE());
-    // reference time of gf_from at the reference time t of gf_to: tau0 + t * dtau
-    const double tau0 = (to_begin - from_begin) / (from_end - from_begin);
-    const double dtau = (to_end - to_begin) / (from_end - from_begin);
-    Matrix<double> transfer = TimeTransferMatrix (*from_tfe, *to_tfe, tau0, dtau);
-
-    const int nfrom = from_tfe->GetNDof(), nto = to_tfe->GetNDof();
-    const size_t nspace = from_Vh->GetNDof() * from_Vh->GetDimension();
-    auto from_vec = gf_from->GetVector().FV<double>();
-    auto to_vec = gf_to->GetVector().FV<double>();
+  // gf_to = sum_i transfer(j,i) gf_from(i) for the coefficients in time of every spatial unknown
+  static void TransferInTime (const GridFunction & gf_from, GridFunction & gf_to,
+                              const Matrix<double> & transfer)
+  {
+    const size_t nto = transfer.Height(), nfrom = transfer.Width();
+    auto from_vec = gf_from.GetVector().FV<double>();
+    auto to_vec = gf_to.GetVector().FV<double>();
+    const size_t nspace = from_vec.Size() / nfrom;
     // unknown by unknown in space: gf_from and gf_to may be the same GridFunction
     ParallelForRange (nspace, [&] (IntRange r)
     {
       Vector<double> from_coefs(nfrom), to_coefs(nto);
       for (size_t j : r)
       {
-        for (int i : Range(nfrom))
+        for (size_t i : Range(nfrom))
           from_coefs(i) = from_vec(j + i * nspace);
         to_coefs = transfer * from_coefs;
-        for (int i : Range(nto))
+        for (size_t i : Range(nto))
           to_vec(j + i * nspace) = to_coefs(i);
       }
     });
+  }
+
+  void ExtrapolateGFInTime (shared_ptr<GridFunction> gf_from, shared_ptr<GridFunction> gf_to,
+                            double from_begin, double from_end, double to_begin, double to_end)
+  {
+    if (AreOnProductSpaces ("ExtrapolateGFInTime", *gf_from, *gf_to))
+    {
+      for (int i : Range(gf_from->GetNComponents()))
+        ExtrapolateGFInTime (gf_from->GetComponent(i), gf_to->GetComponent(i),
+                             from_begin, from_end, to_begin, to_end);
+      return;
+    }
+    auto [from_FES, to_FES] = SpaceTimeSpaces ("ExtrapolateGFInTime", *gf_from, *gf_to);
+    if (from_end == from_begin)
+      throw Exception("ExtrapolateGFInTime: the time interval of gf_from is empty");
+    auto from_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(from_FES->GetTimeFE());
+    auto to_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(to_FES->GetTimeFE());
+    // reference time of gf_from at the reference time t of gf_to: tau0 + t * dtau
+    const double tau0 = (to_begin - from_begin) / (from_end - from_begin);
+    const double dtau = (to_end - to_begin) / (from_end - from_begin);
+    // the shape functions are polynomials: also outside of the reference interval
+    Matrix<double> transfer = ProjectInTime (*to_tfe, from_tfe->GetNDof(), from_tfe->Order(),
+      [&] (double t, FlatVector<> values)
+      { from_tfe->CalcShape (IntegrationPoint(tau0 + t * dtau), values); });
+    TransferInTime (*gf_from, *gf_to, transfer);
+  }
+
+  void ReconstructGFInTime (shared_ptr<GridFunction> gf, shared_ptr<GridFunction> gf_initial,
+                            shared_ptr<GridFunction> gf_rec)
+  {
+    if (AreOnProductSpaces ("ReconstructGFInTime", *gf, *gf_rec))
+    {
+      if (gf_initial->GetNComponents() != gf->GetNComponents())
+        throw Exception("ReconstructGFInTime: the product space " + gf_initial->GetFESpace()->GetClassName()
+                        + " of the initial values does not match");
+      for (int i : Range(gf->GetNComponents()))
+        ReconstructGFInTime (gf->GetComponent(i), gf_initial->GetComponent(i), gf_rec->GetComponent(i));
+      return;
+    }
+    auto [FES, rec_FES] = SpaceTimeSpaces ("ReconstructGFInTime", *gf, *gf_rec);
+    CheckSpatialSpaces ("ReconstructGFInTime", *FES->GetSpaceFESpace(), *gf_initial->GetFESpace());
+    auto tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(FES->GetTimeFE());
+    auto rec_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(rec_FES->GetTimeFE());
+    const int ndof = tfe->GetNDof(), nrec = rec_tfe->GetNDof();
+    const int order = tfe->Order() + 1;
+    if (rec_tfe->Order() < order)
+      throw Exception("ReconstructGFInTime: the reconstruction of a function of order "
+                      + ToString(tfe->Order()) + " in time has the order " + ToString(order)
+                      + " in time, the order of gf_rec is " + ToString(rec_tfe->Order()));
+
+    // coefficients w.r.t. rec_tfe of the shape functions of tfe and of the Radau polynomial R
+    Matrix<double> coefs = ProjectInTime (*rec_tfe, ndof + 1, order,
+      [&] (double t, FlatVector<> values)
+      {
+        tfe->CalcShape (IntegrationPoint(t), values.Range(0, ndof));
+        values(ndof) = RadauPolynomial (order, t);
+      });
+    Vector<double> radau = coefs.Col(ndof);
+    Vector<double> shape_begin(ndof);
+    tfe->CalcShape (IntegrationPoint(0.0), shape_begin);
+    // u - (u(0) - u_initial) R
+    Matrix<double> transfer = coefs.Cols(0, ndof) - radau * Trans(shape_begin);
+    TransferInTime (*gf, *gf_rec, transfer);
+    auto initial_vec = gf_initial->GetVector().FV<double>();
+    auto rec_vec = gf_rec->GetVector().FV<double>();
+    const size_t nspace = initial_vec.Size();
+    for (int i : Range(nrec))
+      rec_vec.Range(i * nspace, (i + 1) * nspace) += radau(i) * initial_vec;
   }
 
 }

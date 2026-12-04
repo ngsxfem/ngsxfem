@@ -464,6 +464,42 @@ interval_to : tuple of two floats
 )raw_string")
    );
 
+   m.def("ReconstructGFInTime", [](shared_ptr<GF> gf, shared_ptr<GF> gf_initial, shared_ptr<GF> gf_rec)
+   {
+     ReconstructGFInTime(gf, gf_initial, gf_rec);
+   },
+   py::arg("gf"),
+   py::arg("gf_initial"),
+   py::arg("gf_rec"),
+   docu_string(R"raw_string(
+Continuous reconstruction in time of the solution of a discontinuous Galerkin method in time.
+
+On a time slab, gf is a polynomial of degree k in time that does not take the initial values
+gf_initial (the solution at the end of the previous time slab) at the begin of the time slab.
+With the jump [gf] = gf(tref=0) - gf_initial the reconstruction is
+
+  gf_rec = gf - [gf] R(tref),
+
+with the Radau polynomial R of degree k + 1: R(0) = 1, R(1) = 0 and R is orthogonal to the
+polynomials of degree k - 1. gf_rec is a polynomial of degree k + 1 in time with
+gf_rec(tref=0) = gf_initial and gf_rec(tref=1) = gf(tref=1): the reconstructions of the time
+slabs are continuous in time. gf_rec - gf vanishes in the k + 1 Radau points of the time slab.
+For k = 0, gf_rec is the linear interpolation in time between gf_initial and gf.
+
+Parameters
+
+gf : ngsolve.GridFunction
+  space-time GridFunction (SpaceTimeFESpace or a product space of such spaces)
+
+gf_initial : ngsolve.GridFunction
+  GridFunction on the spatial space(s) of gf: the initial values of the time slab
+
+gf_rec : ngsolve.GridFunction
+  space-time GridFunction with the same spatial space(s) as gf and a time finite element
+  of order k + 1 (at least), e.g. on ScalarTimeFE(k + 1) * V for gf on ScalarTimeFE(k) * V.
+)raw_string")
+   );
+
    m.def("SpaceTimeInterpolateToP1", [](shared_ptr<CF> st_CF, shared_ptr<CF> tref, shared_ptr<GF> st_GF)
    {
      FESpace* raw_FE = (st_GF->GetFESpace()).get();

@@ -32,6 +32,17 @@ Requires NGSolve 6.2.2608.
   covered; product spaces are treated component by component, and `gf_to` can be
   `gf_from`. If the time finite element of `gf_to` does not contain the polynomial,
   `gf_to` is its L2 projection in time.
+- **`ReconstructGFInTime(gf, gf_initial, gf_rec)`**: continuous reconstruction in time of
+  the solution of a discontinuous Galerkin method in time. With the jump `[u]` of the
+  solution `u` (order `k` in time) w.r.t. the initial values of the time slab,
+  `u_rec = u - [u] R` with the Radau polynomial `R` of degree `k + 1` (`R(0) = 1`,
+  `R(1) = 0`, orthogonal to the polynomials of degree `k - 1`) has the order `k + 1` in
+  time and is continuous over the time slabs. For `k = 0` it is the linear interpolation
+  in time of the solutions of the implicit Euler method. New demo
+  `demos/spacetime/spacetimeDG_unfitted_reconstruction.py`: on a moving domain the
+  reconstruction needs a strip of active elements around the domain; its error is one
+  order better than that of the DG solution for `k > 0`, for `k = 0` its time derivative
+  converges with first order.
 - New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
   problem in a box around a moving obstacle with an unfitted space-time Taylor-Hood
   discretization (DG in time, Nitsche, mean value of the pressure with `tfe * N`).

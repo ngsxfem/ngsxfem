@@ -112,6 +112,14 @@ namespace ngcomp
                             double from_begin = 0, double from_end = 1,
                             double to_begin = 1, double to_end = 2);
 
+  /// Continuous reconstruction in time of a discontinuous Galerkin function in time:
+  /// gf_rec = gf - (gf(0) - gf_initial) R with the jump of gf at the begin of the time
+  /// interval w.r.t. the initial values gf_initial (spatial space) and the Radau polynomial
+  /// R of degree k + 1 (k: order of gf in time): R(0) = 1, R(1) = 0, orthogonal to the
+  /// polynomials of degree k - 1. gf_rec has (at least) the order k + 1 in time.
+  void ReconstructGFInTime (shared_ptr<GridFunction> gf, shared_ptr<GridFunction> gf_initial,
+                            shared_ptr<GridFunction> gf_rec);
+
 }    
 
 #endif
