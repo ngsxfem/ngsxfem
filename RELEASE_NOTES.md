@@ -16,6 +16,15 @@ Requires NGSolve 6.2.2608.
   e.g. as Lagrange multiplier that fixes the mean value of the pressure at every time
   (`tfe * (V * Q * N)`); before: segmentation fault in the assembly. Spatial spaces that
   `SpaceTimeFESpace` does not support now raise an exception instead.
+- **`ExtrapolateGFInTime(gf_from, gf_to, interval_from=(0, 1), interval_to=(1, 2))`**:
+  extrapolation in time from one space-time GridFunction to another one, e.g. as initial
+  guess or for the linearization on the next time slab. `gf_from` is a polynomial in time
+  on `interval_from`; `gf_to` becomes this polynomial on `interval_to` (default: the next
+  time interval of the same length). The two intervals are arbitrary, so time steps of
+  different size or a change of the time finite element (`interval_to=(0, 1)`) are
+  covered; product spaces are treated component by component, and `gf_to` can be
+  `gf_from`. If the time finite element of `gf_to` does not contain the polynomial,
+  `gf_to` is its L2 projection in time.
 - New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
   problem in a box around a moving obstacle with an unfitted space-time Taylor-Hood
   discretization (DG in time, Nitsche, mean value of the pressure with `tfe * N`).

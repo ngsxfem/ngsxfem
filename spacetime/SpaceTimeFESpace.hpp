@@ -101,6 +101,15 @@ namespace ngcomp
   /// GridFunction s_GF on the spatial space
   void RestrictGFInTime (shared_ptr<GridFunction> st_GF, double time, shared_ptr<GridFunction> s_GF);
 
+  /// Extension in time of the space-time GridFunction gf_from to another time interval:
+  /// gf_from is a polynomial in time on the time interval (from_begin, from_end); gf_to
+  /// becomes this polynomial on the time interval (to_begin, to_end). If the time finite
+  /// element of gf_to does not contain it, gf_to is its L2 projection in time. The spatial
+  /// spaces have to coincide; gf_from and gf_to can be the same GridFunction.
+  void ExtrapolateGFInTime (shared_ptr<GridFunction> gf_from, shared_ptr<GridFunction> gf_to,
+                            double from_begin = 0, double from_end = 1,
+                            double to_begin = 1, double to_end = 2);
+
 }    
 
 #endif

@@ -415,4 +415,87 @@ SpaceTimeFESpace :: SpaceTimeFESpace (shared_ptr<MeshAccess> ama, shared_ptr<FES
     }
   }
 
+  // gf_to = sum_i T(j,i) gf_from(i) for the coefficients (in time) of every spatial unknown.
+  // T: L2 projection (on the reference interval of to_tfe) of the shape functions of from_tfe
+  // at the reference times tau(t) = tau0 + t * dtau
+  static Matrix<double> TimeTransferMatrix (const ScalarFiniteElement<1> & from_tfe,
+                                            const ScalarFiniteElement<1> & to_tfe,
+                                            double tau0, double dtau)
+  {
+    const int nfrom = from_tfe.GetNDof(), nto = to_tfe.GetNDof();
+    Matrix<double> mass(nto, nto), rhs(nto, nfrom);
+    Vector<double> shape_from(nfrom), shape_to(nto);
+    mass = 0.0;
+    rhs = 0.0;
+    IntegrationRule ir(ET_SEGM, to_tfe.Order() + max(to_tfe.Order(), from_tfe.Order()));
+    for (auto & ip : ir)
+    {
+      to_tfe.CalcShape (ip, shape_to);
+      // the shape functions are polynomials: also outside of the reference interval
+      from_tfe.CalcShape (IntegrationPoint(tau0 + ip(0) * dtau), shape_from);
+      mass += ip.Weight() * shape_to * Trans(shape_to);
+      rhs += ip.Weight() * shape_to * Trans(shape_from);
+    }
+    CalcInverse (mass);
+    return mass * rhs;
+  }
+
+  void ExtrapolateGFInTime (shared_ptr<GridFunction> gf_from, shared_ptr<GridFunction> gf_to,
+                            double from_begin, double from_end, double to_begin, double to_end)
+  {
+    auto from_fes = gf_from->GetFESpace();
+    auto to_fes = gf_to->GetFESpace();
+    if (AsProductSpace(from_fes) || AsProductSpace(to_fes))
+    {
+      if (!AsProductSpace(from_fes) || !AsProductSpace(to_fes)
+          || gf_from->GetNComponents() != gf_to->GetNComponents())
+        throw Exception("ExtrapolateGFInTime: the product spaces " + from_fes->GetClassName()
+                        + " and " + to_fes->GetClassName() + " do not match");
+      for (int i : Range(gf_from->GetNComponents()))
+        ExtrapolateGFInTime (gf_from->GetComponent(i), gf_to->GetComponent(i),
+                             from_begin, from_end, to_begin, to_end);
+      return;
+    }
+    auto from_FES = dynamic_pointer_cast<SpaceTimeFESpace>(from_fes);
+    auto to_FES = dynamic_pointer_cast<SpaceTimeFESpace>(to_fes);
+    if (!from_FES || !to_FES)
+      throw Exception("ExtrapolateGFInTime: " + (from_FES ? to_fes : from_fes)->GetClassName()
+                      + " is not a space-time space");
+    if (from_fes->IsComplex() || to_fes->IsComplex())
+      throw Exception("ExtrapolateGFInTime: complex spaces are not supported");
+    if (from_end == from_begin)
+      throw Exception("ExtrapolateGFInTime: the time interval of gf_from is empty");
+    auto from_Vh = from_FES->GetSpaceFESpace();
+    auto to_Vh = to_FES->GetSpaceFESpace();
+    if (from_Vh->GetNDof() != to_Vh->GetNDof() || from_Vh->GetDimension() != to_Vh->GetDimension()
+        || from_Vh->GetClassName() != to_Vh->GetClassName())
+      throw Exception("ExtrapolateGFInTime: the spatial spaces " + from_Vh->GetClassName() + " and "
+                      + to_Vh->GetClassName() + " of the two GridFunctions do not match");
+
+    auto from_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(from_FES->GetTimeFE());
+    auto to_tfe = dynamic_pointer_cast<ScalarFiniteElement<1>>(to_FES->GetTimeFE());
+    // reference time of gf_from at the reference time t of gf_to: tau0 + t * dtau
+    const double tau0 = (to_begin - from_begin) / (from_end - from_begin);
+    const double dtau = (to_end - to_begin) / (from_end - from_begin);
+    Matrix<double> transfer = TimeTransferMatrix (*from_tfe, *to_tfe, tau0, dtau);
+
+    const int nfrom = from_tfe->GetNDof(), nto = to_tfe->GetNDof();
+    const size_t nspace = from_Vh->GetNDof() * from_Vh->GetDimension();
+    auto from_vec = gf_from->GetVector().FV<double>();
+    auto to_vec = gf_to->GetVector().FV<double>();
+    // unknown by unknown in space: gf_from and gf_to may be the same GridFunction
+    ParallelForRange (nspace, [&] (IntRange r)
+    {
+      Vector<double> from_coefs(nfrom), to_coefs(nto);
+      for (size_t j : r)
+      {
+        for (int i : Range(nfrom))
+          from_coefs(i) = from_vec(j + i * nspace);
+        to_coefs = transfer * from_coefs;
+        for (int i : Range(nto))
+          to_vec(j + i * nspace) = to_coefs(i);
+      }
+    });
+  }
+
 }

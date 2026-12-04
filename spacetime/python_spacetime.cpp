@@ -408,6 +408,47 @@ time: double
    py::arg("space_gf"),
    "Extract Gridfunction corresponding to a fixed time from a space-time GridFunction.");
 
+   m.def("ExtrapolateGFInTime", [](shared_ptr<GF> gf_from, shared_ptr<GF> gf_to,
+                                   std::tuple<double,double> interval_from,
+                                   std::tuple<double,double> interval_to)
+   {
+     ExtrapolateGFInTime(gf_from, gf_to, get<0>(interval_from), get<1>(interval_from),
+                         get<0>(interval_to), get<1>(interval_to));
+   },
+   py::arg("gf_from"),
+   py::arg("gf_to"),
+   py::arg("interval_from") = std::tuple<double,double>(0.0, 1.0),
+   py::arg("interval_to") = std::tuple<double,double>(1.0, 2.0),
+   docu_string(R"raw_string(
+Extrapolation in time from one space-time GridFunction to another one, e.g. from one time
+slab to the next one.
+
+gf_from is a polynomial in time on the time interval interval_from (the reference time tref
+in (0,1) of gf_from is mapped to this interval). gf_to becomes this polynomial on the time
+interval interval_to (in the same way: tref in (0,1) of gf_to is mapped to interval_to). With
+the default intervals gf_to is the extension of gf_from to the next time interval of the same
+length: gf_to at tref is gf_from at 1 + tref.
+
+Parameters
+
+gf_from : ngsolve.GridFunction
+  space-time GridFunction (SpaceTimeFESpace or a product space of such spaces)
+
+gf_to : ngsolve.GridFunction
+  space-time GridFunction with the same spatial space(s) as gf_from. The time finite elements
+  can differ. If the time finite element of gf_to does not contain the polynomials (in time) of
+  gf_from, gf_to is the L2 projection in time of the extension. gf_to can be gf_from.
+
+interval_from : tuple of two floats
+  time interval of gf_from, default: (0, 1)
+
+interval_to : tuple of two floats
+  time interval of gf_to, default: (1, 2). The two intervals are arbitrary (the unit of time
+  is arbitrary as well): (t_old, t_old + dt_old) and (t_new, t_new + dt_new) for two time
+  slabs, (0, 1) and (0, 1) to change the time finite element only.
+)raw_string")
+   );
+
    m.def("SpaceTimeInterpolateToP1", [](shared_ptr<CF> st_CF, shared_ptr<CF> tref, shared_ptr<GF> st_GF)
    {
      FESpace* raw_FE = (st_GF->GetFESpace()).get();
