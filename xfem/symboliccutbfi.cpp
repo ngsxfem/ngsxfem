@@ -42,7 +42,17 @@ namespace ngfem
                      LocalHeap & lh) const
   {
     elmat = 0.0;
-    T_CalcElementMatrixAdd<double,double> (fel, trafo, elmat, lh);
+    try
+      {
+        T_CalcElementMatrixAdd<double,double> (fel, trafo, elmat, lh);
+      }
+    catch (const ExceptionNOSIMD & e)  // retry, simd_evaluate is off now
+      {
+        // CalcElementMatrixAdd is retried by the caller (assembly loop of the BilinearForm),
+        // CalcElementMatrix is not (e.g. for different trial and test spaces)
+        elmat = 0.0;
+        T_CalcElementMatrixAdd<double,double> (fel, trafo, elmat, lh);
+      }
   }
 
   void

@@ -114,6 +114,14 @@ namespace ngfem
                                      BareSliceVector<> dshape) const
 
     {
+      // A time FE of order 0 is constant in time, so all time derivatives vanish.
+      // (GenericCalcShape takes a shortcut for order 0 that assumes the time factor is 1,
+      //  which is only valid for function values, not for time derivatives.)
+      if (tFE->Order() == 0)
+      {
+        dshape.Range(0, this->GetNDof()) = 0.0;
+        return;
+      }
       Matrix<> time_dshape(tFE->GetNDof(),1);
       Vector<> space_shape(sFE->GetNDof());
       GenericCalcShape(ip, dshape,
@@ -130,6 +138,14 @@ namespace ngfem
                                      BareSliceVector<> ddshape) const
 
     {
+      // A time FE of order 0 is constant in time, so all time derivatives vanish.
+      // (GenericCalcShape takes a shortcut for order 0 that assumes the time factor is 1,
+      //  which is only valid for function values, not for time derivatives.)
+      if (tFE->Order() == 0)
+      {
+        ddshape.Range(0, this->GetNDof()) = 0.0;
+        return;
+      }
       Matrix<> time_dshape(tFE->GetNDof(),1);
       Vector<> space_shape(sFE->GetNDof());
       GenericCalcShape(ip, ddshape,

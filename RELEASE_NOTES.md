@@ -4,8 +4,62 @@
 
 Requires NGSolve 6.2.2608.
 
+### New features
+
+- **Space-time spaces of product spaces.** `tfe * (V * Q)` (also `SpaceTimeFESpace(V * Q,
+  tfe)`) is the product space `(tfe * V) * (tfe * Q)`; before, it gave a space that could
+  not be used. `CreateTimeRestrictedGF` and `RestrictGFInTime` accept GridFunctions on
+  such product spaces (before: segmentation fault).
+- The time finite element of a space-time space can also be the right factor: `V * tfe`,
+  `(V * Q) * tfe`, `(V * tfe) * (Q * tfe)`.
+- **`tfe * NumberSpace(mesh)`**: space-time space of functions that depend on time only,
+  e.g. as Lagrange multiplier that fixes the mean value of the pressure at every time
+  (`tfe * (V * Q * N)`); before: segmentation fault in the assembly. Spatial spaces that
+  `SpaceTimeFESpace` does not support now raise an exception instead.
+- **`tfe * HDiv(mesh)`**: space-time spaces of H(div)-conforming spaces, also as
+  components of product spaces, e.g. for H(div)-conforming DG discretizations of the
+  (Navier-)Stokes equations in space-time. The functions are mapped with the Piola
+  transformation; `div`, `grad`/`Grad`, `dtref`, `fix_tref`, `CreateTimeRestrictedGF`
+  and `RestrictGFInTime` are available. On a mesh that moves in time (space-time mesh
+  deformation) `dtref` is the derivative along the trajectories of the mesh points, as
+  for scalar functions; it includes the time derivative of the Piola transformation.
+- **`ExtrapolateGFInTime(gf_from, gf_to, interval_from=(0, 1), interval_to=(1, 2))`**:
+  extrapolation in time from one space-time GridFunction to another one, e.g. as initial
+  guess or for the linearization on the next time slab. `gf_from` is a polynomial in time
+  on `interval_from`; `gf_to` becomes this polynomial on `interval_to` (default: the next
+  time interval of the same length). The two intervals are arbitrary, so time steps of
+  different size or a change of the time finite element (`interval_to=(0, 1)`) are
+  covered; product spaces are treated component by component, and `gf_to` can be
+  `gf_from`. If the time finite element of `gf_to` does not contain the polynomial,
+  `gf_to` is its L2 projection in time.
+- **`ReconstructGFInTime(gf, gf_initial, gf_rec)`**: continuous reconstruction in time of
+  the solution of a discontinuous Galerkin method in time. With the jump `[u]` of the
+  solution `u` (order `k` in time) w.r.t. the initial values of the time slab,
+  `u_rec = u - [u] R` with the Radau polynomial `R` of degree `k + 1` (`R(0) = 1`,
+  `R(1) = 0`, orthogonal to the polynomials of degree `k - 1`) has the order `k + 1` in
+  time and is continuous over the time slabs. For `k = 0` it is the linear interpolation
+  in time of the solutions of the implicit Euler method. New demo
+  `demos/spacetime/spacetimeDG_unfitted_reconstruction.py`: on a moving domain the
+  reconstruction needs a strip of active elements around the domain; its error is one
+  order better than that of the DG solution for `k > 0`, for `k = 0` its time derivative
+  converges with first order.
+- New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
+  problem in a box around a moving obstacle with an unfitted space-time Taylor-Hood
+  discretization (DG in time, Nitsche, mean value of the pressure with `tfe * N`).
+
 ### Bug fixes
 
+- **`dtref` of space-time functions of order 0 in time** (`ScalarTimeFE(0) * V`) is zero.
+  Before, it was the function itself, so that a DG method of order 0 in time (the
+  implicit Euler method) with the term `dtref(u) * v` did not converge.
+- **`LevelSetMeshAdaptation_Spacetime.CalcDeformation(..., new_slab=False)`** for repeated
+  calls on the same time slab, e.g. in an iteration for the level set function. The
+  GridFunctions registered with `ProjectOnUpdate` are then projected from their state
+  and the deformation at the end of the previous time slab. Before (and still with the
+  default `new_slab=True`, which starts a new time slab), every call projected them once
+  more, the second one from the deformation at the end of the time slab itself.
+  `ProjectGFs` now always projects from the state at the begin of the time slab, so
+  that it can be called repeatedly.
 - **`xfem.cutmg` with current NGSolve master.** NGSolve now checks the vector sizes when
   operators are applied from Python. The multigrid (`MultiGridCL`) applied the matrices,
   smoothers and the coarse grid inverse of the coarser levels to vectors of the finest

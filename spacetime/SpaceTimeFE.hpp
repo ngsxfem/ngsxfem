@@ -76,6 +76,22 @@ namespace ngfem
       //using ScalarFiniteElement<2>::CalcDShape;
     };
 
+    /// The constant function 1 on an element (ndof = 0: no function): spatial finite
+    /// element of space-time functions that depend on time only (NumberSpace in space)
+    template <int D>
+    class ConstantFE : public ScalarFiniteElement<D>
+    {
+      ELEMENT_TYPE et;
+    public:
+      ConstantFE (ELEMENT_TYPE aet, int andof = 1)
+        : ScalarFiniteElement<D> (andof, 0), et(aet) { ; }
+      virtual ELEMENT_TYPE ElementType() const { return et; }
+      virtual void CalcShape (const IntegrationPoint & ip, BareSliceVector<> shape) const
+      { shape.Range(this->ndof) = 1.0; }
+      virtual void CalcDShape (const IntegrationPoint & ip, BareSliceMatrix<> dshape) const
+      { dshape.AddSize(this->ndof, D) = 0.0; }
+    };
+
     class LagrangePolyHornerCalc {
      protected:
         Array<double> nodes;

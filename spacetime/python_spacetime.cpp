@@ -19,6 +19,7 @@
 // #include "../lsetcurving/shiftedevaluate.hpp"
 // #include "../utils/error.hpp"
 #include "../spacetime/SpaceTimeFE.hpp"
+#include "../spacetime/SpaceTimeHDivFE.hpp"
 #include "../spacetime/SpaceTimeFESpace.hpp"
 #include "../spacetime/diffopDt.hpp"
 #include "../spacetime/diffopFixt.hpp"
@@ -47,7 +48,6 @@ void ExportNgsx_spacetime(py::module &m)
   {
 
 
-    shared_ptr<SpaceTimeFESpace> ret = nullptr;
     //Flags flags = py::extract<Flags> (bpflags)();
     auto flags = CreateFlagsFromKwArgs(kwargs);
 
@@ -74,14 +74,7 @@ void ExportNgsx_spacetime(py::module &m)
     if(tfe == nullptr)
       cout << IM(1) << "Warning! tfe == nullptr" << endl;
 
-    ret = make_shared<SpaceTimeFESpace> (ma, basefes,tfe, flags);
-
-
-
-    LocalHeap lh (heapsize, "SpaceTimeFESpace::Update-heap", true);
-    ret->Update();
-    ret->FinalizeUpdate();
-    return ret;
+    return CreateSpaceTimeFESpace (basefes, tfe, flags);
   },
        py::arg("spacefes"),
        py::arg("timefe"),
@@ -97,6 +90,12 @@ spacefes : ngsolve.FESpace
   This is the spacial finite element used for the space-time discretisation.
   Both scalar and vector valued spaces might be used. An example would be
   spacefes = H1(mesh, order=order) for given mesh and order.
+  For a product space (V*Q) the product of the space-time spaces of the components
+  is returned; the further arguments apply to every component.
+  With a NumberSpace the functions of the space-time space depend on time only
+  (e.g. as Lagrange multiplier for a mean value constraint at every time).
+  With HDiv the functions are mapped with the Piola transformation as in space
+  (operators: div, grad, dt, fix_tref).
 
 timefe : ngsolve.FiniteElement
   This is the time finite element for the space-time discretisation. That is
@@ -200,14 +199,8 @@ Also see skip_first_node.
   // })
   .def("__mul__", [](shared_ptr<NodalTimeFE> self, shared_ptr<FESpace> fes)
   {
-    Flags flags(fes->GetFlags());
-    auto ret = make_shared<SpaceTimeFESpace> (fes->GetMeshAccess(), fes, self, fes->GetFlags());
-
-    LocalHeap lh (1000000, "SpaceTimeFESpace::Update-heap", true);
-    ret->Update();
-    ret->FinalizeUpdate();
-    return ret;
-  })
+    return CreateSpaceTimeFESpace (fes, self);
+  }, "Space-time space of the spatial space fes (see SpaceTimeFESpace)")
   ;
 
   py::class_<GCC3FE, shared_ptr<GCC3FE>,NodalTimeFE>(m, "GCC3FE")
@@ -281,7 +274,13 @@ ngsxfem.__init__ defines tref.
     const int SpaceD = self->GetFESpace()->GetSpatialDimension();
     auto stfes = dynamic_pointer_cast<SpaceTimeFESpace> (self->GetFESpace());
 
-    if(!use_FixAnyTime && (time == 0.0 || time == 1.0))
+    if (stfes->IsHDiv())
+    {
+      Switch<3> (SpaceD-1, [&] (auto SD) {
+        diffopfixt = make_shared<DiffOpFixTimeHDiv<SD.value+1>> (time);
+      });
+    }
+    else if(!use_FixAnyTime && (time == 0.0 || time == 1.0))
     {
       Switch<2> (int(time), [&] (auto TT) {
         Switch<2> (SpaceD-1, [&] (auto SD) {
@@ -358,7 +357,13 @@ time: Parameter or double
      shared_ptr<DifferentialOperator> diffopfixt;
      const int SpaceD = self->GetFESpace()->GetSpatialDimension();
      auto stfes = dynamic_pointer_cast<SpaceTimeFESpace> (self->GetFESpace());
-     if(time == 0.0 || time == 1.0)
+     if (stfes->IsHDiv())
+     {
+      Switch<3> (SpaceD-1, [&] (auto SD) {
+        diffopfixt = make_shared<DiffOpFixTimeHDiv<SD.value+1>> (time);
+      });
+     }
+     else if(time == 0.0 || time == 1.0)
      {
       if (SpaceD < 2) throw Exception("Requested time not implemented yet.");
       Switch<2> (int(time), [&] (auto TT) {
@@ -400,9 +405,10 @@ time: double
 
    m.def("CreateTimeRestrictedGF", [](shared_ptr<GF> st_GF,double time) -> shared_ptr<GF>
    {
-     FESpace* raw_FE = (st_GF->GetFESpace()).get();
-     SpaceTimeFESpace * st_FES = dynamic_cast<SpaceTimeFESpace*>(raw_FE);
-     return st_FES->CreateRestrictedGF(st_GF,time);
+     shared_ptr<GF> s_GF = make_shared<S_GridFunction<double>> (GetSpaceFESpace(st_GF->GetFESpace()));
+     s_GF->Update();
+     RestrictGFInTime(st_GF, time, s_GF);
+     return s_GF;
    },
    py::arg("gf"),
    py::arg("reference_time") = 0.0,
@@ -410,30 +416,89 @@ time: double
 
    m.def("RestrictGFInTime", [](shared_ptr<GF> st_GF,double time,shared_ptr<GF> s_GF)
    {
-     FESpace* raw_FE = (st_GF->GetFESpace()).get();
-     SpaceTimeFESpace * st_FES = dynamic_cast<SpaceTimeFESpace*>(raw_FE);
-     if (st_FES == nullptr)
-        throw Exception("RestrictGFInTime called on a non-SpaceTimeFESpace");
-     switch (st_FES->GetDimension())
-     {
-       case 1:
-         st_FES->RestrictGFInTime<double>(st_GF,time,s_GF);
-         break;
-       case 2:
-         st_FES->RestrictGFInTime<Vec<2>>(st_GF,time,s_GF);
-         break;
-       case 3:
-         st_FES->RestrictGFInTime<Vec<3>>(st_GF,time,s_GF);
-         break;
-       default:
-         throw Exception("cannot handle GridFunction type (dimension too large?).");
-         break;
-     }
+     RestrictGFInTime(st_GF, time, s_GF);
    }, 
    py::arg("spacetime_gf"),
    py::arg("reference_time") = 0.0,
    py::arg("space_gf"),
    "Extract Gridfunction corresponding to a fixed time from a space-time GridFunction.");
+
+   m.def("ExtrapolateGFInTime", [](shared_ptr<GF> gf_from, shared_ptr<GF> gf_to,
+                                   std::tuple<double,double> interval_from,
+                                   std::tuple<double,double> interval_to)
+   {
+     ExtrapolateGFInTime(gf_from, gf_to, get<0>(interval_from), get<1>(interval_from),
+                         get<0>(interval_to), get<1>(interval_to));
+   },
+   py::arg("gf_from"),
+   py::arg("gf_to"),
+   py::arg("interval_from") = std::tuple<double,double>(0.0, 1.0),
+   py::arg("interval_to") = std::tuple<double,double>(1.0, 2.0),
+   docu_string(R"raw_string(
+Extrapolation in time from one space-time GridFunction to another one, e.g. from one time
+slab to the next one.
+
+gf_from is a polynomial in time on the time interval interval_from (the reference time tref
+in (0,1) of gf_from is mapped to this interval). gf_to becomes this polynomial on the time
+interval interval_to (in the same way: tref in (0,1) of gf_to is mapped to interval_to). With
+the default intervals gf_to is the extension of gf_from to the next time interval of the same
+length: gf_to at tref is gf_from at 1 + tref.
+
+Parameters
+
+gf_from : ngsolve.GridFunction
+  space-time GridFunction (SpaceTimeFESpace or a product space of such spaces)
+
+gf_to : ngsolve.GridFunction
+  space-time GridFunction with the same spatial space(s) as gf_from. The time finite elements
+  can differ. If the time finite element of gf_to does not contain the polynomials (in time) of
+  gf_from, gf_to is the L2 projection in time of the extension. gf_to can be gf_from.
+
+interval_from : tuple of two floats
+  time interval of gf_from, default: (0, 1)
+
+interval_to : tuple of two floats
+  time interval of gf_to, default: (1, 2). The two intervals are arbitrary (the unit of time
+  is arbitrary as well): (t_old, t_old + dt_old) and (t_new, t_new + dt_new) for two time
+  slabs, (0, 1) and (0, 1) to change the time finite element only.
+)raw_string")
+   );
+
+   m.def("ReconstructGFInTime", [](shared_ptr<GF> gf, shared_ptr<GF> gf_initial, shared_ptr<GF> gf_rec)
+   {
+     ReconstructGFInTime(gf, gf_initial, gf_rec);
+   },
+   py::arg("gf"),
+   py::arg("gf_initial"),
+   py::arg("gf_rec"),
+   docu_string(R"raw_string(
+Continuous reconstruction in time of the solution of a discontinuous Galerkin method in time.
+
+On a time slab, gf is a polynomial of degree k in time that does not take the initial values
+gf_initial (the solution at the end of the previous time slab) at the begin of the time slab.
+With the jump [gf] = gf(tref=0) - gf_initial the reconstruction is
+
+  gf_rec = gf - [gf] R(tref),
+
+with the Radau polynomial R of degree k + 1: R(0) = 1, R(1) = 0 and R is orthogonal to the
+polynomials of degree k - 1. gf_rec is a polynomial of degree k + 1 in time with
+gf_rec(tref=0) = gf_initial and gf_rec(tref=1) = gf(tref=1): the reconstructions of the time
+slabs are continuous in time. gf_rec - gf vanishes in the k + 1 Radau points of the time slab.
+For k = 0, gf_rec is the linear interpolation in time between gf_initial and gf.
+
+Parameters
+
+gf : ngsolve.GridFunction
+  space-time GridFunction (SpaceTimeFESpace or a product space of such spaces)
+
+gf_initial : ngsolve.GridFunction
+  GridFunction on the spatial space(s) of gf: the initial values of the time slab
+
+gf_rec : ngsolve.GridFunction
+  space-time GridFunction with the same spatial space(s) as gf and a time finite element
+  of order k + 1 (at least), e.g. on ScalarTimeFE(k + 1) * V for gf on ScalarTimeFE(k) * V.
+)raw_string")
+   );
 
    m.def("SpaceTimeInterpolateToP1", [](shared_ptr<CF> st_CF, shared_ptr<CF> tref, shared_ptr<GF> st_GF)
    {

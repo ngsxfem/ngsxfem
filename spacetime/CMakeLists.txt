@@ -1,6 +1,7 @@
 install( FILES
   SpaceTimeFE.hpp
   SpaceTimeFESpace.hpp
+  SpaceTimeHDivFE.hpp
   diffopDt.hpp
   diffopFixt.hpp
   timecf.hpp

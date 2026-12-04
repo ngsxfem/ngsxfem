@@ -21,6 +21,7 @@ add_ngsolve_addon_library(xfem_core
       ../spacetime/diffopDt.cpp
       ../spacetime/diffopFixt.cpp
       ../spacetime/SpaceTimeFE.cpp
+      ../spacetime/SpaceTimeHDivFE.cpp
       ../spacetime/SpaceTimeFESpace.cpp
       ../spacetime/timecf.cpp
       ../spacetime/spacetime_vtk.cpp
