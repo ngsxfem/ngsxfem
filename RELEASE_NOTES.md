@@ -38,6 +38,14 @@ Requires NGSolve 6.2.2608.
 
 ### Bug fixes
 
+- **`LevelSetMeshAdaptation_Spacetime.CalcDeformation(..., new_slab=False)`** for repeated
+  calls on the same time slab, e.g. in an iteration for the level set function. The
+  GridFunctions registered with `ProjectOnUpdate` are then projected from their state
+  and the deformation at the end of the previous time slab. Before (and still with the
+  default `new_slab=True`, which starts a new time slab), every call projected them once
+  more, the second one from the deformation at the end of the time slab itself.
+  `ProjectGFs` now always projects from the state at the begin of the time slab, so
+  that it can be called repeatedly.
 - **`xfem.cutmg` with current NGSolve master.** NGSolve now checks the vector sizes when
   operators are applied from Python. The multigrid (`MultiGridCL`) applied the matrices,
   smoothers and the coarse grid inverse of the coarser levels to vectors of the finest

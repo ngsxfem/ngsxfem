@@ -59,3 +59,59 @@ def test_spacetime_lsetcurving_maxdist(imax, order):
 
 if __name__ == "__main__":
     test_spacetime_lsetcurving_maxdist(5, 2)
+
+
+def test_project_on_update_with_repeated_deformation_of_a_time_slab():
+    """CalcDeformation(..., new_slab=False) computes the deformation of the same time slab again.
+    The GridFunctions of ProjectOnUpdate are projected from the end of the previous time slab."""
+    geo = SplineGeometry()
+    geo.AddRectangle([-1, -1], [1, 1])
+    mesh = Mesh(geo.GenerateMesh(maxh=0.25))
+    delta_t = 0.25
+    told = Parameter(0)
+    t = told + delta_t * tref
+    shift = Parameter(0)
+    levelset = sqrt((x - 0.4 * t - shift)**2 + y**2) - 0.5
+    u_initial = sin(3 * x) * cos(2 * y)
+
+    def setup():
+        lsetadap = LevelSetMeshAdaptation_Spacetime(mesh, order_space=3, order_time=2, threshold=0.5,
+                                                    discontinuous_qn=True)
+        gfu = GridFunction(H1(mesh, order=3))
+        gfu.Set(u_initial)
+        lsetadap.ProjectOnUpdate(gfu)
+        return lsetadap, gfu
+
+    def difference(vec_a, vec_b):
+        return max(abs(vec_a.FV().NumPy() - vec_b.FV().NumPy()))
+
+    # first time slab: an iteration that changes the level set function (here: by a shift)
+    lsetadap, gfu = setup()
+    for i, shift_i in enumerate([0, 0.03, 0.01, 0.01]):
+        last = gfu.vec.CreateVector()
+        last.data = gfu.vec
+        shift.Set(shift_i)
+        lsetadap.CalcDeformation(levelset, new_slab=(i == 0))
+    # the same level set function again: nothing changes
+    assert difference(gfu.vec, last) < 1e-12
+    # ... and the result is that of one call with the final level set function
+    lsetadap_ref, gfu_ref = setup()
+    lsetadap_ref.CalcDeformation(levelset)
+    assert difference(lsetadap.deform.vec, lsetadap_ref.deform.vec) < 1e-12
+    assert difference(gfu.vec, gfu_ref.vec) < 1e-12
+
+    # second time slab: gfu becomes the solution at the end of the first one
+    told.Set(delta_t)
+    for la, gf in [(lsetadap, gfu), (lsetadap_ref, gfu_ref)]:
+        gf.Set(u_initial + x)
+    lsetadap.CalcDeformation(levelset)
+    shift.Set(0.02)
+    lsetadap.CalcDeformation(levelset, new_slab=False)
+    lsetadap_ref.CalcDeformation(levelset)
+    assert difference(gfu.vec, gfu_ref.vec) < 1e-12
+
+    # without new_slab=False (default: a new time slab) the function is projected once more
+    last.data = gfu.vec
+    lsetadap.CalcDeformation(levelset)
+    assert difference(gfu.vec, last) > 1e-4
+

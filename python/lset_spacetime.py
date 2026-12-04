@@ -122,7 +122,10 @@ The computed deformation depends on different options:
         """
 
         self.gf_to_project = []
-        self.gf_to_project_tmp = [] # list for temporary copies
+        # copies of the GridFunctions as they are at the end of the previous time slab
+        self.gf_to_project_tmp = []
+        # False until the first time slab is started in CalcDeformation
+        self.slab_started = False
         
         self.order_deform = order_space
         self.order_qn = order_space
@@ -225,15 +228,21 @@ a new level set function) all GridFunction that have been stored through
 by an essentially local projection (Oswald projection of the shifted 
 evaluation)
 
+The GridFunctions are functions at the end of a time slab, on the mesh with the
+deformation at the end of that time slab. `CalcDeformation` for the next time slab
+maps them to the mesh with the deformation at the begin of the next time slab. If
+`CalcDeformation` is called more than once for a time slab (e.g. in an iteration
+for the level set function), all calls but the first one need the argument
+`new_slab = False`. Otherwise the GridFunctions are projected once more, from the
+deformation at the end of the same time slab.
+
   gfu : GridFunction (or list of GridFunctions)
     GridFunction(s) to store for later deformation updates.
         """      
-        if isinstance(gf,list):
-            self.gf_to_project.extend([(gfa, update_domain) for gfa in gf])
-            self.gf_to_project_tmp.extend([GridFunction(gfa.space) for gfa in gf])
-        else:
-            self.gf_to_project.append((gf, update_domain))
-            self.gf_to_project_tmp.append(GridFunction(gf.space))
+        for gfa in gf if isinstance(gf,list) else [gf]:
+            self.gf_to_project.append((gfa, update_domain))
+            self.gf_to_project_tmp.append(GridFunction(gfa.space))
+            self.gf_to_project_tmp[-1].vec.data = gfa.vec
 
     @TimeFunction
     def ProjectGFs(self):
@@ -241,10 +250,14 @@ evaluation)
 ProjectGFs projects all stored GridFunctions to the currect deformation.
 This function is typically only called in the `CalcDeformation` unless
 `CalcDeformation` is called with the argument `dont_project_gfs = True`.
+
+The GridFunctions are projected from their state at the last call of
+`CalcDeformation` with `new_slab = True` (the end of the previous time slab) and
+from the deformation at the end of the previous time slab: a repeated call for
+the same time slab gives the same result.
         """      
 
         for (gf, update_domain),gftmp in zip(self.gf_to_project, self.gf_to_project_tmp):
-            gftmp.vec.data = gf.vec
             if update_domain is None:
                 if (gf.space.mesh.ne != self.deform_bottom.space.mesh.ne):
                     raise Exception("different meshes...")
@@ -279,7 +292,7 @@ to a piecewise linear-in-space approximation through interpolation
             self.lset_p1.vec[i*self.ndof_node_p1 : (i+1)*self.ndof_node_p1].data = self.lset_p1_node.vec[:]
 
     @TimeFunction
-    def CalcDeformation(self, levelset, calc_kappa = False, dont_project_gfs = False):
+    def CalcDeformation(self, levelset, calc_kappa = False, dont_project_gfs = False, new_slab = True):
         """
 Compute the space-time mesh deformation, s.t. isolines on cut elements of lset_p1 (the piecewise 
 linear-in-space tensor product approximation) are mapped towards the corresponding isolines of 
@@ -297,6 +310,16 @@ calc_kappa : bool
 dont_project_gfs : bool
   Usually, all stored GridFunctions are projected on the new deformed mesh. This flag
   can be used to avoid the call of the projection step (`ProjectGFs`).
+
+new_slab : bool
+  True (default): the deformation of a new time slab is computed. The current deformation
+  is that of the previous time slab and the stored GridFunctions (`ProjectOnUpdate`) are
+  functions at the end of the previous time slab.
+  False: the deformation of the same time slab as in the last call is computed again, e.g.
+  with another level set function in an iteration. The stored GridFunctions are projected
+  from their state and the deformation at the end of the previous time slab, as they were
+  at the last call with `new_slab = True`. Without this, the GridFunctions would be
+  projected a second time, from the deformation at the end of the time slab itself.
         """
 
         self.v_ho.Update()
@@ -313,7 +336,12 @@ dont_project_gfs : bool
         self.deform_last_top.Update()               
         self.interpol_ho(levelset)
         self.interpol_p1()
-        RestrictGFInTime(spacetime_gf=self.deform,reference_time=1.0,space_gf=self.deform_last_top)   
+        if new_slab or not self.slab_started:
+            # the deformation and the stored GridFunctions at the end of the previous time slab
+            RestrictGFInTime(spacetime_gf=self.deform,reference_time=1.0,space_gf=self.deform_last_top)
+            for (gf, update_domain),gftmp in zip(self.gf_to_project, self.gf_to_project_tmp):
+                gftmp.vec.data = gf.vec
+            self.slab_started = True
 
         for i in  range(len(self.v_ho_st.TimeFE_nodes())):
             self.lset_p1_node.vec[:].data = self.lset_p1.vec[i*self.ndof_node_p1 : (i+1)*self.ndof_node_p1]
