@@ -38,6 +38,9 @@ Requires NGSolve 6.2.2608.
 
 ### Bug fixes
 
+- **`dtref` of space-time functions of order 0 in time** (`ScalarTimeFE(0) * V`) is zero.
+  Before, it was the function itself, so that a DG method of order 0 in time (the
+  implicit Euler method) with the term `dtref(u) * v` did not converge.
 - **`LevelSetMeshAdaptation_Spacetime.CalcDeformation(..., new_slab=False)`** for repeated
   calls on the same time slab, e.g. in an iteration for the level set function. The
   GridFunctions registered with `ProjectOnUpdate` are then projected from their state
