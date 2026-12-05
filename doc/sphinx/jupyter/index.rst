@@ -28,6 +28,8 @@ Jupyter tutorials
 
 To work through the i-tutorials we refer to the repository https://github.com/ngsxfem/ngsxfem-jupyter with instructions and **more material**. Here, we give a selection of notebooks. You can run it through binder here: https://mybinder.org/v2/gh/ngsxfem/ngsxfem-jupyter/master?filepath=tutorials.ipynb .
 
+Without any installation or server the notebooks also run directly in your browser, where NGSolve and ngsxfem are executed as WebAssembly: `open the tutorials in JupyterLite <https://ngsuite.pages.gwdg.de/ngsxlite/lab/index.html?path=ngsxfem/tutorials.ipynb>`_ (the first start takes a moment, 3D examples have to stay small).
+
 .. toctree::
    :numbered:
    :maxdepth: 1
