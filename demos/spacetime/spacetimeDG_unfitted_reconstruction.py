@@ -132,7 +132,7 @@ gfu = GridFunction(st_fes)
 gfu_rec = GridFunction(st_fes_rec)
 u_last = CreateTimeRestrictedGF(gfu, 1)
 
-scene = DrawDC(lsetadap.levelsetp1[TOP], u_last, 0, mesh, "u_last",
+scene = DrawDC(lsetadap.levelsetp1[TOP], u_last, None, mesh, "u_last",
                deformation=lsetadap.deformation[TOP])
 
 u, v = st_fes.TnT()
