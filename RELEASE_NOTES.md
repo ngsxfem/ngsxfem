@@ -46,6 +46,13 @@ Requires NGSolve 6.2.2608.
 - New demo `demos/spacetime/spacetimeDG_unfitted_stokes.py`: time-dependent Stokes
   problem in a box around a moving obstacle with an unfitted space-time Taylor-Hood
   discretization (DG in time, Nitsche, mean value of the pressure with `tfe * N`).
+- **`DrawDC` draws only one part of the domain** if `fneg` or `fpos` is `None`, e.g.
+  `DrawDC(lsetp1, u, None, mesh, "u", deformation=deformation)` for an unfitted problem
+  on the domain where the level set function is negative. In the webgui the function is
+  cut off at the interface (for every pixel, in the fragment shader) and the mesh lines of
+  the elements without a drawn part are hidden; `Redraw` follows a level set function
+  that changes. In the Netgen GUI the function is zero in the other part (as with
+  `fpos=0` before). The demos of unfitted problems on one domain use it.
 
 ### Bug fixes
 
@@ -60,6 +67,8 @@ Requires NGSolve 6.2.2608.
   more, the second one from the deformation at the end of the time slab itself.
   `ProjectGFs` now always projects from the state at the begin of the time slab, so
   that it can be called repeatedly.
+- The color map of `DrawDC` in the webgui (autoscale) is that of the drawn function.
+  Before, the values of the level set function were taken into account as well.
 - **`xfem.cutmg` with current NGSolve master.** NGSolve now checks the vector sizes when
   operators are applied from Python. The multigrid (`MultiGridCL`) applied the matrices,
   smoothers and the coarse grid inverse of the coarser levels to vectors of the finest

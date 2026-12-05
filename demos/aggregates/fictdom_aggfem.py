@@ -152,4 +152,4 @@ print("L2 Error: {0}".format(l2error))
 
 # visualization:
 Draw(deformation, mesh, "deformation")
-DrawDC(lsetp1, gfu, 0, mesh, "uh", deformation=deformation)
+DrawDC(lsetp1, gfu, None, mesh, "uh", deformation=deformation)

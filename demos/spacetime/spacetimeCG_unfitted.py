@@ -133,7 +133,7 @@ u_i = st_fes_i.TrialFunction()
 u_e = st_fes_e.TrialFunction()
 v_t = st_fes_t.TestFunction()
 
-scene = DrawDC(lsetadap.levelsetp1[TOP], u_last, 0, mesh, "u_last",
+scene = DrawDC(lsetadap.levelsetp1[TOP], u_last, None, mesh, "u_last",
                deformation=lsetadap.deformation[TOP])
 
 lset_p1_slice = GridFunction(lsetadap.levelsetp1[BOTTOM].space)

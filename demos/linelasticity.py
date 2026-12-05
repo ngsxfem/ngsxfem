@@ -3,6 +3,7 @@ from netgen.geom2d import SplineGeometry
 from ngsolve import *
 from xfem import *
 from xfem.mlset import *
+from functools import reduce
 
 ngsglobals.msg_level = 2
 
@@ -119,8 +120,9 @@ a.Assemble()
 gfu.vec.data = a.mat.Inverse(Vh.FreeDofs()) * f.vec
 
 # %% Draw webgui
-ind = IfPos(lsetsp1[0], 1, IfPos(lsetsp1[1], 1, IfPos(lsetsp1[2], 1, -1)))
-DrawDC(ind, gfu[1], 0, mesh, "u")
+# The domain is where the maximum of the level set functions is negative
+lset_max = reduce(lambda a, b: IfPos(a - b, a, b), lsetsp1)
+DrawDC(lset_max, gfu[1], None, mesh, "u", active_elements=hasneg)
 
 # %% pyvista vis
 try:
