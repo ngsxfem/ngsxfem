@@ -53,6 +53,13 @@ Requires NGSolve 6.2.2608.
   the elements without a drawn part are hidden; `Redraw` follows a level set function
   that changes. In the Netgen GUI the function is zero in the other part (as with
   `fpos=0` before). The demos of unfitted problems on one domain use it.
+- **`DrawElements(elements, mesh, name)`** draws the elements of a BitArray, e.g. the
+  active elements `ci.GetElementsOfType(HASNEG)`, in one color, and
+  `DrawElements(elements, mesh, name, function=u)` a function on these elements only.
+  In the webgui the other elements are not drawn (with the same technique as `DrawDC`);
+  their mesh lines are drawn for the elements in one color (or with `whole_mesh=True`).
+  In the Netgen GUI the function is zero on the other elements, as with
+  `Draw(BitArrayCF(elements) * u, ...)` before. The demos use it.
 
 ### Bug fixes
 

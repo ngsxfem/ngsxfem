@@ -64,7 +64,7 @@ els_if_singe = {dtt: BitArray(mesh.ne) for dtt in boundary}
 facets_gp = BitArray(mesh.nedge)
 
 hasneg = mlci.GetElementsWithContribution(square)
-Draw(BitArrayCF(hasneg), mesh, "hasneg")
+DrawElements(hasneg, mesh, "hasneg")
 
 # %% Finite element space
 Vhbase = VectorH1(mesh, order=k, dirichlet="left", dgjumps=True)
@@ -72,17 +72,17 @@ Vh = Restrict(Vhbase, hasneg)
 gfu = GridFunction(Vh)
 
 hasif = mlci.GetElementsWithContribution(boundary)
-Draw(BitArrayCF(hasif), mesh, "hasif")
+DrawElements(hasif, mesh, "hasif")
 
 for i, (dtt, els_bnd) in enumerate(els_if_singe.items()):
     els_bnd[:] = mlci.GetElementsWithContribution(dtt)
-    Draw(BitArrayCF(els_bnd), mesh, "els_if_singe" + str(i))
+    DrawElements(els_bnd, mesh, "els_if_singe" + str(i))
 
 facets_gp = GetFacetsWithNeighborTypes(mesh, a=hasneg, b=hasif,
                                        use_and=True)
 
 els_gp = GetElementsWithNeighborFacets(mesh, facets_gp)
-Draw(BitArrayCF(els_gp), mesh, "gp_elements")
+DrawElements(els_gp, mesh, "gp_elements")
 
 # %% Bilinear and linear forms of the weak formulation
 u, v = Vh.TnT()
