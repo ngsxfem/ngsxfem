@@ -1,6 +1,7 @@
 """
-DrawDC in the webgui: the data that is sent to the webgui (without drawing it).
-With fneg = None or fpos = None only the other part of the domain is drawn.
+DrawDC and DrawElements in the webgui: the data that is sent to the webgui (without drawing it).
+With fneg = None or fpos = None only the other part of the domain is drawn, DrawElements draws
+only the given elements.
 """
 import base64
 import numpy as np
@@ -15,6 +16,11 @@ ngsglobals.msg_level = 1
 def webgui_draw_dc(*args, **kwargs):
     webgui = pytest.importorskip("ngsolve.webgui")
     return MakeDiscontinuousDraw(webgui.Draw)(*args, show=False, **kwargs)
+
+
+def webgui_draw_elements(*args, **kwargs):
+    webgui = pytest.importorskip("ngsolve.webgui")
+    return MakeElementsDraw(webgui.Draw)(*args, show=False, **kwargs)
 
 
 def hidden_elements(scene):
@@ -99,3 +105,65 @@ def test_without_webgui():
     draw_dc = MakeDiscontinuousDraw(Draw)
     draw_dc(x - 0.5, 1 + y, None, mesh, "f")
     draw_dc(x - 0.5, None, CF((x, y)), mesh, "g", active_elements=BitArray(mesh.ne))
+
+
+def test_elements_are_drawn():
+    mesh = MakeStructured2DMesh(quads=False, nx=8, ny=8)
+    lsetp1 = GridFunction(H1(mesh, order=1))
+    InterpolateToP1(sqrt((x - 0.5)**2 + (y - 0.5)**2) - 0.3, lsetp1)
+    ci = CutInfo(mesh, lsetp1)
+    elements = ci.GetElementsOfType(HASNEG)
+
+    # the elements in one color: the mesh lines of all elements are drawn, the fragment
+    # shader discards the pixels of the other elements
+    scene = webgui_draw_elements(elements, mesh, "elements")
+    data = scene.GetData()
+    assert "discard" in data["user_eval_function"] and data["gui_settings"]["eval"] == 0
+    assert not any(hidden_elements(scene))
+    assert (data["funcmin"], data["funcmax"], data["autoscale"]) == (0, 1, False)
+
+    # a function on the elements: only these elements are drawn
+    scene = webgui_draw_elements(elements, mesh, "f", function=300 + 100 * x)
+    data = scene.GetData()
+    assert list(~hidden_elements(scene)) == list(elements)
+    # color map of the function on these elements: 0.125 <= x <= 0.875
+    assert (data["funcmin"], data["funcmax"]) == pytest.approx((312.5, 387.5))
+    # ... also the mesh lines of the other elements
+    scene = webgui_draw_elements(elements, mesh, "f", function=300 + 100 * x, whole_mesh=True)
+    assert not any(hidden_elements(scene))
+
+    # the norm of a function with two components
+    scene = webgui_draw_elements(elements, mesh, "f", function=CF((3 * x, 4 * x)))
+    data = scene.GetData()
+    assert data["gui_settings"]["eval"] == 3
+    assert (data["funcmin"], data["funcmax"]) == pytest.approx((0.625, 4.375))
+
+    # Redraw follows the elements
+    scene = webgui_draw_elements(elements, mesh, "f", function=x)
+    elements[:] = False
+    elements[0] = True
+    scene.Redraw()
+    assert list(~hidden_elements(scene)) == list(elements)
+
+
+def test_elements_are_drawn_3d():
+    mesh = MakeStructured3DMesh(hexes=False, nx=4, ny=4, nz=4)
+    lsetp1 = GridFunction(H1(mesh, order=1))
+    InterpolateToP1(x - 0.375, lsetp1)
+    elements = CutInfo(mesh, lsetp1).GetElementsOfType(HASNEG)
+    scene = webgui_draw_elements(elements, mesh, "f", function=x)
+    data = scene.GetData()
+    assert (data["funcmin"], data["funcmax"]) == pytest.approx((0, 0.5))
+    # the surface elements with x < 0.5 (as in test_one_part_of_the_domain_is_drawn_3d)
+    assert np.count_nonzero(~hidden_elements(scene)) == 32 + 64
+
+
+def test_elements_without_webgui():
+    """The other elements are not hidden: the function is zero there"""
+    mesh = MakeStructured2DMesh(quads=False, nx=2, ny=2)
+    draw_elements = MakeElementsDraw(Draw)
+    elements = BitArray(mesh.ne)
+    elements[:] = False
+    elements[0] = True
+    draw_elements(elements, mesh, "elements")
+    draw_elements(elements, mesh, "g", function=CF((x, y)))

@@ -687,6 +687,7 @@ class DrawDCData:
     """
 What DrawDC draws in the webgui: fneg where the level set function is negative and fpos
 where it is positive. With fneg = None or fpos = None this part of the domain is not drawn.
+With levelset = None (DrawElements) fneg is drawn on the active_elements only.
 
 The function values and the level set function are the three components of `values`. The
 choice between them is made in the fragment shader (`eval_function`), i.e. for every pixel.
@@ -698,10 +699,10 @@ choice between them is made in the fragment shader (`eval_function`), i.e. for e
                    "precision highp float;\n"
                    "vec3 xfemHide(vec3 value) { if (value.z > 0.0) discard; return vec3(value.xy, 0.0); }")
 
-    def __init__(self, mesh, levelset, fneg, fpos, active_elements=None):
+    def __init__(self, mesh, levelset, fneg, fpos, active_elements=None, hide_mesh_lines=True):
         self.mesh = mesh.mesh if isinstance(mesh, ngsolve.Region) else mesh
-        levelset = CoefficientFunction(levelset)
         if fneg is not None and fpos is not None:
+            levelset = CoefficientFunction(levelset)
             self.lset_hide = None
             self.values = CoefficientFunction((levelset, fpos, fneg))
             self.eval_function = "value.x>0.0?value.y:value.z"
@@ -710,12 +711,9 @@ choice between them is made in the fragment shader (`eval_function`), i.e. for e
             return
 
         f = CoefficientFunction(fpos if fneg is None else fneg)
-        # positive where nothing is drawn
-        self.lset_hide = -levelset if fneg is None else levelset
-        # The mesh lines are not drawn where the first component is not a number: on the
-        # elements without a drawn part
         self.mark_active_elements = active_elements is None
         self.active_elements = BitArray(self.mesh.ne) if active_elements is None else active_elements
+        # positive on the elements without a drawn part
         if self.mesh.dim == 2:
             hidden_element = 0.5 - BitArrayCF(self.active_elements)
         else:
@@ -723,7 +721,18 @@ choice between them is made in the fragment shader (`eval_function`), i.e. for e
             # the elements that have only vertices of active elements)
             self.active_vertices = GridFunction(H1(self.mesh, order=1))
             hidden_element = 1 - 1e-8 - self.active_vertices
-        f_or_nan = IfPos(hidden_element, CoefficientFunction(tuple(f.dim * [float("nan")])), f)
+        # positive where nothing is drawn
+        if levelset is None:
+            self.lset_hide = hidden_element
+        else:
+            levelset = CoefficientFunction(levelset)
+            self.lset_hide = -levelset if fneg is None else levelset
+        # The mesh lines are not drawn where the first component is not a number: on the
+        # elements without a drawn part
+        if hide_mesh_lines:
+            f_or_nan = IfPos(hidden_element, CoefficientFunction(tuple(f.dim * [float("nan")])), f)
+        else:
+            f_or_nan = f
         if f.dim == 1:
             self.values = CoefficientFunction((f_or_nan, 0, self.lset_hide))
             self.eval = 0
@@ -806,6 +815,81 @@ def DrawDiscontinuous_webgui(WebGuiDraw,levelset, fneg, fpos, *args, **kwargs):
     settings = dict(kwargs.pop("settings", {}))
     settings.setdefault("eval", data.eval)
     return WebGuiDraw(data, eval_function=data.eval_function, settings=settings, *args, **kwargs)
+
+
+def _DrawElementsFunction(elements, function, kwargs):
+    """The function that DrawElements draws (1 if function is None) and the hidden part (positive)"""
+    if function is None:
+        function = CoefficientFunction(1)
+        # one color for the elements
+        kwargs.setdefault("min", 0)
+        kwargs.setdefault("max", 1)
+        kwargs.setdefault("autoscale", False)
+    return CoefficientFunction(function), 0.5 - BitArrayCF(elements)
+
+
+def DrawElements_std(StdDraw, elements, *args, function=None, whole_mesh=None, **kwargs):
+    function, hidden = _DrawElementsFunction(elements, function, kwargs)
+    # the other elements cannot be hidden here: zero instead
+    return DrawDiscontinuous_std(StdDraw, hidden, function, None, *args, **kwargs)
+
+
+def DrawElements_webgui(WebGuiDraw, elements, *args, function=None, whole_mesh=None, **kwargs):
+    if whole_mesh is None:
+        whole_mesh = function is None
+    function, hidden = _DrawElementsFunction(elements, function, kwargs)
+    if function.dim > 2:
+        print("DrawElements in the webgui only for scalar functions (or functions with two "
+              "components) a.t.m., the other elements are drawn with zero")
+        return DrawElements_std(WebGuiDraw, elements, *args, function=function, **kwargs)
+
+    from netgen.webgui import register_draw_type
+    register_draw_type(DrawDCData)(DrawDCWebguiData)
+    data = DrawDCData(args[0], None, function, None, elements, hide_mesh_lines=not whole_mesh)
+    # The webgui defaults to eval="norm" for functions with three components
+    settings = dict(kwargs.pop("settings", {}))
+    settings.setdefault("eval", data.eval)
+    return WebGuiDraw(data, eval_function=data.eval_function, settings=settings, *args, **kwargs)
+
+
+def MakeElementsDraw(Draw):
+    """
+Generates a Draw-like function that draws (a function on) a subset of the elements, e.g.
+the active elements of an unfitted discretization. If Draw is from the webgui, the other
+elements are not drawn, otherwise the function is zero there.
+    """
+    if (Draw.__module__ == "ngsolve.webgui" or Draw.__module__ == "netgen.webgui"):
+        ret = partial(DrawElements_webgui, Draw)
+    else:
+        ret = partial(DrawElements_std, Draw)
+    ret.__doc__ = """
+    Draws the elements of a BitArray, e.g. the active elements of an unfitted
+    discretization, or a function on these elements only. Calls """ + Draw.__module__ + """.Draw.
+
+    Parameters
+    ----------
+    elements : BitArray
+        the elements to draw (one bit per volume element), e.g.
+        ci.GetElementsOfType(HASNEG) of a CutInfo ci
+    function : CoefficientFunction (optional)
+        the function to draw on these elements. Default: one color for the elements
+    whole_mesh : bool (optional)
+        draw the mesh lines of all elements (default: True if function is None,
+        otherwise only the mesh lines of the drawn elements)
+
+        In the webgui the other elements are not drawn (only their mesh lines with
+        whole_mesh), in the Netgen GUI the function is zero there.
+
+    deformation : deformation (optional)
+        (vectorial) CoefficientFunction that describes the deformation of the background mesh
+    *remainder* : *
+        all remainder arguments are passed to """ + Draw.__module__ + """.Draw
+
+    Examples:
+    >>> DrawElements(ci.GetElementsOfType(HASNEG), mesh, "active elements")
+    >>> DrawElements(ci.GetElementsOfType(HASNEG), mesh, "u", function=u)
+    """
+    return ret
 
 from functools import partial
 def MakeDiscontinuousDraw(Draw):
@@ -930,6 +1014,7 @@ widget slider.
                                                     min=0,max=1,step=.025))
     import ngsolve.webgui
     DrawDC = MakeDiscontinuousDraw(ngsolve.webgui.Draw)
+    DrawElements = MakeElementsDraw(ngsolve.webgui.Draw)
         
 except:
     def TimeSlider_Draw(cf,mesh,*args,**kwargs):
@@ -938,6 +1023,7 @@ except:
       print("TimeSlider_DrawDC only available in ipython mode")
     import ngsolve
     DrawDC = MakeDiscontinuousDraw(ngsolve.Draw)
+    DrawElements = MakeElementsDraw(ngsolve.Draw)
 
 
 _dCut_raw = CutDifferentialSymbol(VOL)
