@@ -28,13 +28,13 @@ namespace ngcomp
     virtual ~SFESpace();
 
     // a name for our new fe-space
-    virtual string GetClassName () const
+    virtual string GetClassName () const override
     {
       return "SFESpace ( experimental and 2D )";
     }
 
     /// update element coloring
-    virtual void FinalizeUpdate()
+    virtual void FinalizeUpdate() override
     {
       if ( coef_lset == NULL )
       {
@@ -44,9 +44,9 @@ namespace ngcomp
       FESpace::FinalizeUpdate ();
     }
 
-    virtual size_t GetNDof () const { return ndof; }
+    virtual size_t GetNDof () const override { return ndof; }
 
-    virtual void GetDofNrs (ElementId ei, Array<int> & dnums) const;
+    virtual void GetDofNrs (ElementId ei, Array<int> & dnums) const override;
     // virtual void UpdateCouplingDofArray();
     virtual bool DefinedOn (ElementId id) const
     {
@@ -61,10 +61,10 @@ namespace ngcomp
     bool IsElementCut(int elnr) const { return activeelem.Test(elnr); }
     const BitArray & CutElements() const { return activeelem; }
 
-    virtual void Update();
+    virtual void Update() override;
 
 
-    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const;
+    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const override;
 
   };
 

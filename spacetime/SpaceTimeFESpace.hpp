@@ -38,18 +38,18 @@ namespace ngcomp
     // destructor
     virtual ~SpaceTimeFESpace ();
 
-    virtual string GetClassName () const
+    virtual string GetClassName () const override
     {
       return "SpaceTimeFESpace(" + Vh->GetClassName() + ")";
     }
 
-    virtual void Update();
+    virtual void Update() override;
     void UpdateCouplingDofArray() override;
     void UpdateFreeDofs() override;
-    virtual size_t GetNDof () const { return ndof; }
+    virtual size_t GetNDof () const override { return ndof; }
     
-    virtual void GetDofNrs (ElementId ei, Array<DofId> & dnums) const;
-    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const;
+    virtual void GetDofNrs (ElementId ei, Array<DofId> & dnums) const override;
+    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const override;
     shared_ptr<FiniteElement> GetTimeFE() { return tfe; }
 
     // For debugging
