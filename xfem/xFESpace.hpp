@@ -64,28 +64,28 @@ namespace ngcomp
     virtual ~XFESpace(){CleanUp();};
 
     // a name for our new fe-space
-    virtual string GetClassName () const
+    virtual string GetClassName () const override
     {
       return "XFESpace";
     }
 
     /// update element coloring
-    virtual void FinalizeUpdate();
+    virtual void FinalizeUpdate() override;
 
-    virtual size_t GetNDof () const { return ndof; }
+    virtual size_t GetNDof () const override { return ndof; }
 
-    virtual void GetDofNrs (ElementId ei, Array<int> & dnums) const;
+    virtual void GetDofNrs (ElementId ei, Array<int> & dnums) const override;
 
     DOMAIN_TYPE GetDomainOfDof (int dof) const { return domofdof[dof]; }
     void GetDomainNrs (ElementId ei, Array<DOMAIN_TYPE> & domnums) const;
 
-    virtual int GetRelOrder() const
+    virtual int GetRelOrder() const override
     {
       // cout << "virtual GetRelOrder called for FiniteElementSpace, not available ! " << endl;
       return 0;
     }
 
-    virtual void GetVertexDofNrs (int vnr, Array<int> & dnums) const
+    virtual void GetVertexDofNrs (int vnr, Array<int> & dnums) const override
     {
       dnums.SetSize(0);
       if (cutinfo->GetElementsOfDomainType(IF,VOL)->Size() == 0) return;
@@ -99,7 +99,7 @@ namespace ngcomp
       }
     }
 
-    virtual void GetEdgeDofNrs (int vnr, Array<int> & dnums) const
+    virtual void GetEdgeDofNrs (int vnr, Array<int> & dnums) const override
     {
       dnums.SetSize(0);
       if (cutinfo->GetElementsOfDomainType(IF,VOL)->Size() == 0) return;
@@ -113,7 +113,7 @@ namespace ngcomp
       }
     }
 
-    virtual void GetFaceDofNrs (int vnr, Array<int> & dnums) const
+    virtual void GetFaceDofNrs (int vnr, Array<int> & dnums) const override
     {
       dnums.SetSize(0);
       if (cutinfo->GetElementsOfDomainType(IF,VOL)->Size() == 0) return;
@@ -127,7 +127,7 @@ namespace ngcomp
       }
     }
 
-    virtual void GetInnerDofNrs (int vnr, Array<int> & dnums) const
+    virtual void GetInnerDofNrs (int vnr, Array<int> & dnums) const override
     {
       dnums.SetSize(0);
       if (cutinfo->GetElementsOfDomainType(IF,VOL)->Size() == 0) return;
@@ -141,7 +141,7 @@ namespace ngcomp
       }
     }
 
-    virtual void UpdateCouplingDofArray();
+    virtual void UpdateCouplingDofArray() override;
 
     virtual bool DefinedOn (ElementId id) const
     {
@@ -190,11 +190,11 @@ namespace ngcomp
     // destructor
     virtual ~T_XFESpace ();
 
-    virtual void Update();
+    virtual void Update() override;
 
-    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const;
+    virtual FiniteElement & GetFE (ElementId ei, Allocator & alloc) const override;
 
-    SymbolTable<shared_ptr<DifferentialOperator>> GetAdditionalEvaluators () const;
+    virtual SymbolTable<shared_ptr<DifferentialOperator>> GetAdditionalEvaluators () const override;
 
   };
 
