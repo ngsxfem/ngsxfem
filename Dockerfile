@@ -32,14 +32,12 @@ RUN apt-get install -y python3.12-venv python3.12-dev cmake
 RUN apt-get update
 RUN ln -s /usr/bin/python3.12 /usr/bin/python3
 
-ARG NGS_VERSION=6.2.2606
 # ARG XFEM_VERSION=v2.1.2303
 
 # install pip-packages in a virtual environment and set PYTHONPATH to the according venv-directory
 #  this avoids "externally managed environment" error
 RUN /bin/bash -c "python3 -m venv --clear .venv &&\
                     source ./.venv/bin/activate &&\
-                    pip3 install --no-cache-dir ngsolve==${NGS_VERSION} &&\
                     pip3 install --no-cache-dir notebook --no-cache-dir jupyterlab --no-cache-dir numpy --no-cache-dir scipy --no-cache-dir matplotlib --no-cache-dir ipywidgets --no-cache-dir psutil --no-cache-dir pytest --no-cache-dir webgui_jupyter_widgets &&\
                     pip3 list"
 
@@ -49,9 +47,8 @@ RUN apt-get install -y g++
 # gitlab/xfem is currently not public
 RUN git clone --single-branch https://github.com/ngsxfem/ngsxfem.git
 
-# github/xfem currently needs explicit cmake cxx flags 
-RUN cmake -DCMAKE_INSTALL_PREFIX=${HOME}/.venv -DBUILD_NGSOLVE=OFF -DNGSolve_DIR=/home/.venv/lib/cmake/ngsolve -DCMAKE_CXX_FLAGS='-fabi-version=14 -D_GLIBCXX_USE_CXX11_ABI=0' -DCHECK_NGSOLVE_VERSION=OFF ${HOME}/ngsxfem
-RUN make install
+# also installs the matching NGSolve version
+RUN ./.venv/bin/pip3 install --no-cache-dir ./ngsxfem
 
 
 FROM ubuntu:24.04 as postbuild

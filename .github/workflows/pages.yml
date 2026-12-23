@@ -70,7 +70,7 @@ jobs:
           python -m playwright install --with-deps chromium
           mkdir build install
           cd build
-          cmake -DBUILD_NGSOLVE=OFF -DBUILD_ON_PIP_NGSOLVE=ON -DCMAKE_INSTALL_PREFIX=../install ..
+          cmake -DCMAKE_INSTALL_PREFIX=../install ..
           make -j4 install
       - name: build documentation
         run: bash .ci/build_docs.sh

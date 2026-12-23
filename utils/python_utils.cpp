@@ -57,14 +57,14 @@ kwargs : keyword args
 )raw_string");
 
 template <class TM,class TV>
-void declare_RestrictedBilinearForm(py::module &m, std::string const &typestr) {
+void declare_RestrictedBilinearForm(py::module_ &m, std::string const &typestr) {
 using Rbfi_TT = RestrictedBilinearForm<TM,TV>;
 std::string pyclass_name_T = std::string("RestrictedBilinearForm") + typestr;
 
-py::class_<Rbfi_TT, shared_ptr<Rbfi_TT>, BilinearForm> rblf_T(m, pyclass_name_T.c_str(),docu_string(R"raw_string(BilinearForm restricted on a set of elements and facets.
+py::class_<Rbfi_TT, BilinearForm> rblf_T(m, pyclass_name_T.c_str(),docu_string(R"raw_string(BilinearForm restricted on a set of elements and facets.
 )raw_string") , py::dynamic_attr());
 
-rblf_T.def(py::init([](shared_ptr<FESpace> fes,
+rblf_T.def(py::new_([](shared_ptr<FESpace> fes,
       const string & aname,
       py::object ael_restriction,
       py::object afac_restriction,
@@ -87,9 +87,9 @@ rblf_T.def(py::init([](shared_ptr<FESpace> fes,
   py::arg("space"),
   py::arg("name") = "bfa",
   py::arg("element_restriction")=py::none(),
-  py::arg("facet_restriction")=py::none(),
+  py::arg("facet_restriction")=py::none(), py::arg("kwargs"),
   rblf_string_T)
-.def(py::init([](shared_ptr<FESpace> fes1,
+.def(py::new_([](shared_ptr<FESpace> fes1,
    shared_ptr<FESpace> fes2,
    const string & aname,
    py::object ael_restriction,
@@ -112,19 +112,19 @@ py::arg("trialspace"),
 py::arg("testspace"),
 py::arg("name") = "bfa",
 py::arg("element_restriction")=py::none(),
-py::arg("facet_restriction")=py::none(),
+py::arg("facet_restriction")=py::none(), py::arg("kwargs"),
 rblf_string_T)        
-.def_property("element_restriction", 
+.def_prop_rw("element_restriction", 
 	  &Rbfi_TT::GetElementRestriction,
 	  &Rbfi_TT::SetElementRestriction, "element restriction")
-.def_property("facet_restriction", 
+.def_prop_rw("facet_restriction", 
 	  &Rbfi_TT::GetFacetRestriction,
 	  &Rbfi_TT::SetFacetRestriction, "facet restriction");
 }
 
 
 
-void ExportNgsx_utils(py::module &m)
+void ExportNgsx_utils(py::module_ &m)
 {
   typedef CoefficientFunction CF;
   typedef GridFunction GF;
@@ -278,28 +278,28 @@ algoim_lset_order : int
 
 
  )raw_string"))
-          .def_readwrite("eps_spacetime_lset_perturbation", &GlobalNgsxfemVariables::EPS_STCR_LSET_PERTUBATION)
-          .def_readwrite("eps_spacetime_cutrule_bisection", &GlobalNgsxfemVariables::EPS_STCR_ROOT_SEARCH_BISECTION)
-          .def_readwrite("eps_P1_perturbation", &GlobalNgsxfemVariables::EPS_INTERPOLATE_TO_P1)
-          .def_readwrite("eps_spacetime_fes_node", &GlobalNgsxfemVariables::EPS_STFES_RESTRICT_GF)
-          .def_readwrite("eps_shifted_eval", &GlobalNgsxfemVariables::EPS_SHIFTED_EVAL)
-          .def_readwrite("eps_facetpatch_ips", &GlobalNgsxfemVariables::EPS_FACET_PATCH_INTEGRATOR)
-          .def_readwrite("newton_maxiter", &GlobalNgsxfemVariables::NEWTON_ITER_TRESHOLD)
-          .def_readwrite("max_dist_newton", &GlobalNgsxfemVariables::MAX_DIST_NEWTON)
-          .def_readwrite("fixed_point_maxiter_shifted_eval", &GlobalNgsxfemVariables::FIXED_POINT_ITER_TRESHOLD)
-          .def_readwrite("do_naive_timeint", &GlobalNgsxfemVariables::DO_NAIVE_TIMEINT)
-          .def_readwrite("naive_timeint_order", &GlobalNgsxfemVariables::NAIVE_TIMEINT_ORDER)
-          .def_readwrite("naive_timeint_subdivs", &GlobalNgsxfemVariables::NAIVE_TIMEINT_SUBDIVS)
-          .def_readwrite("non_conv_warn_msg_lvl", &GlobalNgsxfemVariables::NON_CONV_WARN_MSG_LVL)
-          .def_readwrite("simd_eval", &GlobalNgsxfemVariables::SIMD_EVAL)
-          .def_property("cut_quadrature",
+          .def_rw("eps_spacetime_lset_perturbation", &GlobalNgsxfemVariables::EPS_STCR_LSET_PERTUBATION)
+          .def_rw("eps_spacetime_cutrule_bisection", &GlobalNgsxfemVariables::EPS_STCR_ROOT_SEARCH_BISECTION)
+          .def_rw("eps_P1_perturbation", &GlobalNgsxfemVariables::EPS_INTERPOLATE_TO_P1)
+          .def_rw("eps_spacetime_fes_node", &GlobalNgsxfemVariables::EPS_STFES_RESTRICT_GF)
+          .def_rw("eps_shifted_eval", &GlobalNgsxfemVariables::EPS_SHIFTED_EVAL)
+          .def_rw("eps_facetpatch_ips", &GlobalNgsxfemVariables::EPS_FACET_PATCH_INTEGRATOR)
+          .def_rw("newton_maxiter", &GlobalNgsxfemVariables::NEWTON_ITER_TRESHOLD)
+          .def_rw("max_dist_newton", &GlobalNgsxfemVariables::MAX_DIST_NEWTON)
+          .def_rw("fixed_point_maxiter_shifted_eval", &GlobalNgsxfemVariables::FIXED_POINT_ITER_TRESHOLD)
+          .def_rw("do_naive_timeint", &GlobalNgsxfemVariables::DO_NAIVE_TIMEINT)
+          .def_rw("naive_timeint_order", &GlobalNgsxfemVariables::NAIVE_TIMEINT_ORDER)
+          .def_rw("naive_timeint_subdivs", &GlobalNgsxfemVariables::NAIVE_TIMEINT_SUBDIVS)
+          .def_rw("non_conv_warn_msg_lvl", &GlobalNgsxfemVariables::NON_CONV_WARN_MSG_LVL)
+          .def_rw("simd_eval", &GlobalNgsxfemVariables::SIMD_EVAL)
+          .def_prop_rw("cut_quadrature",
                         [](GlobalNgsxfemVariables & self) { return self.CUT_QUADRATURE_METHOD; },
-                        [](GlobalNgsxfemVariables & self, CUT_QUADRATURE cq)
+                        [](GlobalNgsxfemVariables & self, py::handle cq)
                         {
-                          self.CUT_QUADRATURE_METHOD = cq;
+                          self.CUT_QUADRATURE_METHOD = PyToCutQuadrature(cq);
                           self.CUT_QUADRATURE_SET_BY_USER = true;
                         })
-          .def_readwrite("algoim_lset_order", &GlobalNgsxfemVariables::ALGOIM_LSET_ORDER)
+          .def_rw("algoim_lset_order", &GlobalNgsxfemVariables::ALGOIM_LSET_ORDER)
           .def("MultiplyAllEps", &GlobalNgsxfemVariables::MultiplyAllEps)
           .def("Output", &GlobalNgsxfemVariables::Output)
           .def("SetDefaults", &GlobalNgsxfemVariables::SetDefaults)
@@ -308,7 +308,7 @@ algoim_lset_order : int
   
   m.attr("ngsxfemglobals") = py::cast(&globxvar);
 
-  py::class_<BitArrayCoefficientFunction, shared_ptr<BitArrayCoefficientFunction>, CoefficientFunction>
+  py::class_<BitArrayCoefficientFunction, CoefficientFunction>
     (m, "BitArrayCF",
         docu_string(R"raw_string(
 CoefficientFunction that evaluates a BitArray. On elements with an index i where the BitArray
@@ -316,14 +316,14 @@ evaluates to true the CoefficientFunction will evaluate as 1, otherwise as 0.
 
 Similar functionality (also for facets) can be obtained with IndicatorCF.
 )raw_string"))
-    .def(py::init([](shared_ptr<BitArray> ba) -> shared_ptr<BitArrayCoefficientFunction>
+    .def(py::new_([](shared_ptr<BitArray> ba) -> shared_ptr<BitArrayCoefficientFunction>
          {
            return make_shared<BitArrayCoefficientFunction> (ba);
          }),
          py::arg("bitarray")
       );
 
-  py::class_<RestrictedFESpace, shared_ptr<RestrictedFESpace>, CompressedFESpace>(m, "Restrict",
+  py::class_<RestrictedFESpace, CompressedFESpace>(m, "Restrict",
 	docu_string(R"delimiter(Wrapper Finite Element Spaces.
 The restricted fespace is a wrapper around a standard fespace which removes dofs from marked elements.
 
@@ -335,7 +335,7 @@ fespace : ngsolve.comp.FESpace
 active_els : BitArray or None
     Only use dofs from these elements
 )delimiter"))
-    .def(py::init([] (shared_ptr<FESpace> & fes,
+    .def(py::new_([] (shared_ptr<FESpace> & fes,
                       py::object active_els)
                   {
                     // shared_ptr<CompoundFESpace> compspace = dynamic_pointer_cast<CompoundFESpace> (fes);
@@ -354,20 +354,20 @@ active_els : BitArray or None
          {
            return self.GetBaseSpace();
          })
-    .def(py::pickle([](const RestrictedFESpace* restr_fes)
+    .def(PyPickle([](const RestrictedFESpace* restr_fes)
                     {
                       return py::make_tuple(restr_fes->GetBaseSpace(),restr_fes->GetActiveElements());
                     },
                     [] (py::tuple state) -> shared_ptr<RestrictedFESpace>
                     {
-                      auto fes = make_shared<RestrictedFESpace>(state[0].cast<shared_ptr<FESpace>>());
-                      if (state[1].cast<shared_ptr<BitArray>>())
-                        fes->SetActiveElements(state[1].cast<shared_ptr<BitArray>>());
+                      auto fes = make_shared<RestrictedFESpace>(py::cast<shared_ptr<FESpace>>(state[0]));
+                      if (py::cast<shared_ptr<BitArray>>(state[1]))
+                        fes->SetActiveElements(py::cast<shared_ptr<BitArray>>(state[1]));
                       fes->Update();
                       fes->FinalizeUpdate();
                       return fes;
                     }))
-    .def_property("active_elements", 
+    .def_prop_rw("active_elements", 
                     &RestrictedFESpace::GetActiveElements,
                     &RestrictedFESpace::SetActiveElements, "active elements")
 
@@ -381,7 +381,7 @@ active_els : BitArray or None
 
 
 
-  py::class_<P1Prolongation, shared_ptr<P1Prolongation>, Prolongation>
+  py::class_<P1Prolongation, Prolongation>
     (m, "P1Prolongation",
         docu_string(R"raw_string(
 Prolongation for P1-type spaces (with possibly inactive dofs) --- 
@@ -389,7 +389,7 @@ As is asks the fespace for dofs to vertices at several occasions the
 current implementation is not very fast and should be primarily used
 for prototype and testing...
 )raw_string"))
-    .def(py::init(
+    .def(py::new_(
          [](shared_ptr<MeshAccess> ma) -> shared_ptr<P1Prolongation>
          {
            return make_shared< P1Prolongation> (ma);
@@ -403,7 +403,7 @@ for prototype and testing...
          py::arg("space")
       );
 
-  py::class_<P2Prolongation, shared_ptr<P2Prolongation>, Prolongation>
+  py::class_<P2Prolongation, Prolongation>
     (m, "P2Prolongation",
         docu_string(R"raw_string(
 Prolongation for P2 spaces (with possibly inactive dofs) --- 
@@ -411,7 +411,7 @@ As is asks the fespace for dofs to vertices at several occasions the
 current implementation is not very fast and should be primarily used
 for prototype and testing...
 )raw_string"))
-    .def(py::init(
+    .def(py::new_(
          [](shared_ptr<MeshAccess> ma) -> shared_ptr<P2Prolongation>
          {
            return make_shared< P2Prolongation> (ma);
@@ -426,7 +426,7 @@ for prototype and testing...
       );
 
 
-  py::class_<P2CutProlongation, shared_ptr<P2CutProlongation>, Prolongation>
+  py::class_<P2CutProlongation, Prolongation>
     (m, "P2CutProlongation",
         docu_string(R"raw_string(
 Prolongation for P2 spaces (with possibly inactive dofs) --- 
@@ -434,7 +434,7 @@ As is asks the fespace for dofs to vertices at several occasions the
 current implementation is not very fast and should be primarily used
 for prototype and testing...
 )raw_string"))
-    .def(py::init(
+    .def(py::new_(
          [](shared_ptr<MeshAccess> ma) -> shared_ptr<P2CutProlongation>
          {
            return make_shared<P2CutProlongation> (ma);
@@ -448,10 +448,10 @@ for prototype and testing...
          py::arg("space")
       );
 
-    py::class_< CompoundProlongation, shared_ptr<CompoundProlongation>, Prolongation>
+    py::class_< CompoundProlongation, Prolongation>
     ( m, "CompoundProlongation", 
      docu_string(R"raw_string(prolongation for compound spaces)raw_string"))
-     .def(py::init(
+     .def(py::new_(
           [](const FESpace *fes) -> shared_ptr<CompoundProlongation>
           {
             // start without prolongations, they are added with AddProlongation. (Since

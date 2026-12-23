@@ -9,10 +9,12 @@
 
 #include "../utils/ngsxstd.hpp"
 
-void ExportNgsx(py::module &m)
+void ExportNgsx(py::module_ &m)
 {
 
+  // not arithmetic (no __index__): overloads dispatch on the enum type; int() as with pybind11
   py::enum_<DOMAIN_TYPE>(m, "DOMAIN_TYPE")
+    .def("__int__", [](DOMAIN_TYPE v) { return int(v); })
     .value("POS", POS)
     .value("NEG", NEG)
     .value("IF", IF)
@@ -20,6 +22,7 @@ void ExportNgsx(py::module &m)
     ;
 
   py::enum_<COMBINED_DOMAIN_TYPE>(m, "COMBINED_DOMAIN_TYPE")
+    .def("__int__", [](COMBINED_DOMAIN_TYPE v) { return int(v); })
     .value("NO", CDOM_NO)
     .value("CDOM_NEG", CDOM_NEG)
     .value("CDOM_POS", CDOM_POS)
@@ -32,6 +35,7 @@ void ExportNgsx(py::module &m)
     ;
   
   py::enum_<SWAP_DIMENSIONS_POLICY>(m, "QUAD_DIRECTION_POLICY")
+    .def("__int__", [](SWAP_DIMENSIONS_POLICY v) { return int(v); })
     .value("FIRST", FIRST_ALLOWED)
     .value("OPTIMAL", FIND_OPTIMAL)
     .value("FALLBACK", ALWAYS_NONE)
@@ -39,13 +43,14 @@ void ExportNgsx(py::module &m)
     ;
 
   py::enum_<TIME_DOMAIN_TYPE>(m, "TIME_DOMAIN_TYPE")
+    .def("__int__", [](TIME_DOMAIN_TYPE v) { return int(v); })
     .value("BOTTOM", BOTTOM)
     .value("TOP", TOP)
     .value("INTERVAL", INTERVAL)
     .export_values()
     ;
 
-  py::enum_<CUT_QUADRATURE>(m, "CUT_QUADRATURE", docu_string(R"raw_string(
+  auto cut_quad = py::enum_<CUT_QUADRATURE>(m, "CUT_QUADRATURE", py::is_str(), docu_string(R"raw_string(
 Quadrature method on cut elements (cf. ngsxfemglobals.cut_quadrature and the
 argument cut_quadrature of dCut). Wherever a CUT_QUADRATURE is expected, the
 strings "standard", "algoim" and "auto" can be used as well.
@@ -78,18 +83,25 @@ The use of Algoim is reported once per run in the terminal (with a link and
 the reference to cite), which also mentions an automatic choice (AUTO, if not
 chosen explicitly).
 )raw_string"))
-    .value("STANDARD", CUTQUAD_STANDARD)
-    .value("ALGOIM", CUTQUAD_ALGOIM)
-    .value("AUTO", CUTQUAD_AUTO)
-    .def(py::init([](const string & name) { return CutQuadratureFromString(name); }))
+    .str_value("STANDARD", CUTQUAD_STANDARD, "standard")
+    .str_value("ALGOIM", CUTQUAD_ALGOIM, "algoim")
+    .str_value("AUTO", CUTQUAD_AUTO, "auto")
     ;
-  py::implicitly_convertible<py::str, CUT_QUADRATURE>();
+  // CUT_QUADRATURE(name) case-insensitive
+  cut_quad.attr("_missing_") = py::module_::import_("builtins").attr("classmethod")(
+    py::cpp_function([](py::handle, py::handle value) -> py::object
+                     {
+                       if (!py::isinstance<py::str>(value))
+                         return py::none();
+                       return py::cast(CutQuadratureFromString(py::cast<string>(value)));
+                     }));
 
 
 }
 
-PYBIND11_MODULE(xfem, m)
+NB_MODULE(xfem, m)
 {
+  NanobindModuleInit();
   cout << "importing ngsxfem-" << NGSXFEM_VERSION << endl;
   ExportNgsx(m);
   ExportNgsx_cutint(m);

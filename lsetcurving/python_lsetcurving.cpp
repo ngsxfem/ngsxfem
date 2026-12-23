@@ -12,7 +12,7 @@
 
 using namespace ngcomp;
 
-void ExportNgsx_lsetcurving(py::module &m)
+void ExportNgsx_lsetcurving(py::module_ &m)
 {
   typedef FESpace FES;
   typedef CoefficientFunction CF;

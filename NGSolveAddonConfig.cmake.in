@@ -1,7 +1,7 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(Python3 COMPONENTS Interpreter Development.Module)
+find_dependency(Python3 COMPONENTS Interpreter Development.@NGSOLVE_ADDON_PYTHON_COMPONENT@)
 
 if(NOT NGSolve_DIR)
   execute_process(COMMAND "${Python3_EXECUTABLE}" -m ngsolve.config OUTPUT_VARIABLE NGSolve_DIR OUTPUT_STRIP_TRAILING_WHITESPACE)

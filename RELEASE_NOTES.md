@@ -2,7 +2,8 @@
 
 ## 2.2.2609 (unreleased)
 
-Requires NGSolve 6.2.2608.
+Requires NGSolve 6.2.2608.post508.dev0 or newer (Python bindings based on nanobind) and
+Python 3.12 or newer.
 
 ### New features
 
