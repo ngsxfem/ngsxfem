@@ -97,7 +97,7 @@ class DomainTypeArray():
                 if len(lsets) != dtt_len:
                     raise Exception("The number of level sets does not match the "
                                     " length of the arrays domain tuples!")
-                if type(lsets[0]) != GridFunction:
+                if not isinstance(lsets[0], GridFunction):
                     raise Exception("The level set functions need to be "
                                     "ngsolve.GridFunctions!")
 
@@ -257,7 +257,7 @@ class DomainTypeArray():
         if len(lsets) != len(self.as_list[0]):
             raise Exception("The number of level sets does not match the "
                             " length of the arrays domain tuples!")
-        if type(lsets[0]) != GridFunction:
+        if not isinstance(lsets[0], GridFunction):
             raise Exception("The level set functions need to be "
                             "ngsolve.GridFunctions!")
 

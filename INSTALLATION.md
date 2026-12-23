@@ -71,6 +71,7 @@ The installation includes the shared C++ library, headers, and CMake package.
 In your CMake project, you can use 
 ```cmake
     execute_process(COMMAND ${Python3_EXECUTABLE} -m xfem.config OUTPUT_VARIABLE xfem_DIR OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(REGEX REPLACE ".*\n" "" xfem_DIR "${xfem_DIR}")  # skip the import message
 ```
 to locate the `xfem` package or use `-Dxfem_DIR=<that directory>`. Then link the exported target
 ```cmake

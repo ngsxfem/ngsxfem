@@ -27,11 +27,18 @@ execute_process(COMMAND ${Python3_EXECUTABLE} -m ngsolve.config OUTPUT_STRIP_TRA
 
 find_package(NGSolve CONFIG REQUIRED)
 
+# With a stable ABI NGSolve, link python3.lib instead of python3xx.lib on Windows
+set(NGSOLVE_ADDON_PYTHON_COMPONENT Module)
+if(WIN32 AND NETGEN_PYTHON_STABLE_ABI)
+  set(NGSOLVE_ADDON_PYTHON_COMPONENT SABIModule)
+  find_package(Python3 REQUIRED COMPONENTS Development.SABIModule)
+endif()
+
 macro(add_ngsolve_addon module_name)
   # Create the module
   add_library(${module_name} SHARED ${ARGN})
   target_include_directories(${module_name} BEFORE PRIVATE $<TARGET_PROPERTY:ngsolve,INTERFACE_INCLUDE_DIRECTORIES>)
-  target_link_libraries(${module_name} PUBLIC ngsolve Python3::Module)
+  target_link_libraries(${module_name} PUBLIC ngsolve Python3::${NGSOLVE_ADDON_PYTHON_COMPONENT})
   set_target_properties(${module_name} PROPERTIES PREFIX "" CXX_STANDARD 20)
 
   # Python does not recognize .dll (Windows) and .dylib (MacOS) file endings as modules
@@ -47,7 +54,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE} -c "import sys,sysconfig,os.path; 
 )
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-  if(NETGEN_BULID_FOR_CONDA)
+  if(NETGEN_BUILD_FOR_CONDA)
     # Netgen is assumed to be installed as python package
     # Set install prefix to user-base if a user site is available, sys.prefix otherwise
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import sys; print(sys.prefix)"
@@ -59,7 +66,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     if (ret EQUAL 0)
       set(install_prefix ${user_base})
     endif()
-    set(CMAKE_INSTALL_PREFIX ${install_prefix}/${python3_library_dir} CACHE PATH "Install dir" FORCE)
+    set(CMAKE_INSTALL_PREFIX ${install_prefix} CACHE PATH "Install dir" FORCE)
   else()
     # Netgen is self-compiled -> install into Netgen directory
     set(CMAKE_INSTALL_PREFIX ${NETGEN_DIR} CACHE PATH "Install prefix" FORCE)
@@ -76,7 +83,7 @@ if(SKBUILD_PLATLIB_DIR)
   set(ADDON_INSTALL_DIR_CMAKE ${SKBUILD_DATA_DIR}/lib/cmake)
   set(stubgen_working_dir ${SKBUILD_PLATLIB_DIR})
 elseif(NETGEN_BUILD_FOR_CONDA)
-  set(stubgen_working_dir ${CMAKE_INSTALL_PREFIX})
+  set(stubgen_working_dir ${CMAKE_INSTALL_PREFIX}/${python3_library_dir})
   set(ADDON_INSTALL_DIR_PYTHON ${python3_library_dir})
   set(ADDON_INSTALL_DIR_BIN bin)
   set(ADDON_INSTALL_DIR_INCLUDE include)
@@ -125,7 +132,7 @@ function(add_ngsolve_addon_library target)
   add_library(${ARG_PACKAGE}::${ARG_EXPORT_NAME} ALIAS ${target})
   target_include_directories(${target} BEFORE PRIVATE $<TARGET_PROPERTY:ngsolve,INTERFACE_INCLUDE_DIRECTORIES>)
   target_include_directories(${target} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}> $<INSTALL_INTERFACE:${_package_destination}/include>)
-  target_link_libraries(${target} PUBLIC ngsolve Python3::Module)
+  target_link_libraries(${target} PUBLIC ngsolve Python3::${NGSOLVE_ADDON_PYTHON_COMPONENT})
   set_target_properties(${target} PROPERTIES CXX_STANDARD 20 EXPORT_NAME "${ARG_EXPORT_NAME}" MACOSX_RPATH TRUE)
   if(SKBUILD AND NOT WIN32)
     file(RELATIVE_PATH _ngsolve_lib "/${NGSOLVE_INSTALL_DIR_PYTHON}/${ARG_PACKAGE}" "/${NGSOLVE_INSTALL_DIR_LIB}")
@@ -153,25 +160,22 @@ function(add_ngsolve_addon_library target)
 endfunction()
 
 macro(ngsolve_generate_stub_files module_name)
-  # Set PYTHONPATH so pybind11_stubgen can import the addon module, and
+  # Set PYTHONPATH so stubgen can import the addon module, and
   # propagate LD_LIBRARY_PATH so its native .so can load ngsolve shared libs.
-  set(stubgen_generation_code "
-    set(ENV{PYTHONPATH} \"${stubgen_working_dir}\")
-    set(ENV{LD_LIBRARY_PATH} \"${NETGEN_DIR}/${NETGEN_INSTALL_DIR_LIB}:$ENV{LD_LIBRARY_PATH}\")
+  set(stubgen_path_sep ":")
+  if(WIN32)
+    set(stubgen_path_sep ";")
+  endif()
+  set(stubgen_directory "${CMAKE_CURRENT_BINARY_DIR}/stubs/${module_name}")
+  install(CODE "
+    set(ENV{PYTHONPATH} \"${stubgen_working_dir}${stubgen_path_sep}${NETGEN_PYTHON_DIR}\")
+    set(ENV{LD_LIBRARY_PATH} \"${NETGEN_LIBRARY_DIR}:$ENV{LD_LIBRARY_PATH}\")
+    file(MAKE_DIRECTORY \"${stubgen_directory}\")
     execute_process(
       WORKING_DIRECTORY \"${stubgen_working_dir}\"
-      COMMAND \"${Python3_EXECUTABLE}\" -m pybind11_stubgen --ignore-all-errors
-              -o \"${CMAKE_CURRENT_BINARY_DIR}/stubs\" ${module_name}
+      COMMAND \"${Python3_EXECUTABLE}\" -m pyngcore.stubgen -q -r -m ${module_name} -O \"${stubgen_directory}\"
     )")
-  set(stubgen_directory "${CMAKE_CURRENT_BINARY_DIR}/stubs/${module_name}/")
-  set(stubgen_file "${CMAKE_CURRENT_BINARY_DIR}/stubs/${module_name}.pyi")
-  set(stubgen_install_destination ${ADDON_INSTALL_DIR_PYTHON}/${module_name}/)
-
-  install(CODE ${stubgen_generation_code})
-
-  # sometimes, stubgen will only generate one file, and sometimes a whole folder. Try both.
-  install(FILES ${stubgen_file} DESTINATION ${stubgen_install_destination} OPTIONAL)
-  install(DIRECTORY ${stubgen_directory} DESTINATION ${stubgen_install_destination} OPTIONAL)
+  install(DIRECTORY ${stubgen_directory}/ DESTINATION ${ADDON_INSTALL_DIR_PYTHON}/${module_name})
 endmacro()
 
 message(STATUS "Install dir: ${CMAKE_INSTALL_PREFIX}")

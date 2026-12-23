@@ -22,13 +22,21 @@ namespace xintegration
 
   shared_ptr<LevelsetIntegrationDomain> PyDict2LevelsetIntegrationDomainWithoutCutQuadrature(py::dict dictionary);
 
+  // strings case-insensitive, as with pybind11
+  inline CUT_QUADRATURE PyToCutQuadrature(py::handle obj)
+  {
+    if (py::isinstance<py::str>(obj))
+      return CutQuadratureFromString(py::cast<string>(obj));
+    return py::cast<CUT_QUADRATURE>(obj);
+  }
+
   shared_ptr<LevelsetIntegrationDomain> PyDict2LevelsetIntegrationDomain(py::dict dictionary)
   {
     auto lsetintdom = PyDict2LevelsetIntegrationDomainWithoutCutQuadrature(dictionary);
     if (dictionary.contains("cut_quadrature") && !dictionary["cut_quadrature"].is_none())
     {
       try {
-        lsetintdom->SetCutQuadrature(py::cast<CUT_QUADRATURE>(dictionary["cut_quadrature"]));
+        lsetintdom->SetCutQuadrature(PyToCutQuadrature(dictionary["cut_quadrature"]));
       }
       catch (py::cast_error &) {
         throw Exception("data type for cut_quadrature not admissible (use CUT_QUADRATURE or 'standard', 'algoim', 'auto').");
@@ -92,7 +100,7 @@ namespace xintegration
     if (py::extract<DOMAIN_TYPE> (dt_in).check())
     {
       py::extract<shared_ptr<CF>> pycf(lset);
-      py::extract<int> dt(dt_in);
+      py::extract<DOMAIN_TYPE> dt(dt_in);
       if (!dt.check())
         throw Exception("dt is not a domain type");
       shared_ptr<GridFunction> gf_lset = nullptr;
@@ -127,9 +135,9 @@ namespace xintegration
 
       py::list dts_list;
       if (py::hasattr(dt_in, "as_list") && py::isinstance<py::list>(dt_in.attr("as_list")))
-        dts_list = dt_in.attr("as_list");
+        dts_list = py::borrow<py::list>(dt_in.attr("as_list"));
       else if (py::isinstance<py::list>(dt_in))
-        dts_list = dt_in;
+        dts_list = py::borrow<py::list>(dt_in);
       else
         throw Exception("domain_type is neither a tuple nor a list nor a DomainTypeArray.");
 
@@ -161,7 +169,7 @@ namespace xintegration
   }
 } // end of namespace
 
-void ExportNgsx_cutint(py::module &m)
+void ExportNgsx_cutint(py::module_ &m)
 {
     m.def("IntegrateX",
         [](py::dict lsetdom,
@@ -577,7 +585,7 @@ Parameters:
       return _cds;
     },
     py::arg("order"))
-    .def_property("vb",
+    .def_prop_rw("vb",
                   [](CutDifferentialSymbol & self) { return self.vb; },
                   [](CutDifferentialSymbol & self, VorB vb) { self.vb = vb; return self.vb;},
                   "Volume of boundary?")
@@ -634,8 +642,8 @@ Constructor of FacetPatchDifferentialSymbol.
          py::arg("deformation")=nullptr,
          py::arg("definedonelements")=nullptr,
          py::arg("time_order")=-1,
-         py::arg("tref")=nullopt,
-         py::arg("downscale")=nullopt,
+         py::arg("tref")=py::none(),
+         py::arg("downscale")=py::none(),
          py::arg("bonus_intorder")=0,
 docu_string(R"raw_string(
 The call of a FacetPatchDifferentialSymbol allows to specify what is needed to specify the 

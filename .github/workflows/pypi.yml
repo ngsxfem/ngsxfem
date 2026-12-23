@@ -112,7 +112,7 @@ jobs:
       - name: Install wheel and test dependencies
         shell: bash
         run: |
-          wheels=(wheelhouse/*-cp313-cp313-*.whl)
+          wheels=(wheelhouse/*-cp312-abi3-*.whl)
           python -m pip install "${wheels[0]}[test]"
       - run: python -m pytest tests/pytests
       - uses: actions/upload-artifact@v7

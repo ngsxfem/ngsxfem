@@ -1,5 +1,5 @@
 # packages needed to execute the notebooks in the docs build (.ci/build_docs.sh)
-ngsolve
+ngsolve>=6.2.2608.post508.dev0
 numpy
 scipy
 matplotlib

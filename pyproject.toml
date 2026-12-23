@@ -5,19 +5,18 @@ authors = [{name="Christoph Lehrenfeld", email= "lehrenfeld@math.uni-goettingen.
 description = "(ngs)xfem is an Add-on library to Netgen/NGSolve for unfitted/cut FEM."
 urls = {github="https://github.com/ngsxfem/ngsxfem"}
 readme = "README.md"
-requires-python = ">=3.10"
-dependencies = ["ngsolve==6.2.2608"]
+requires-python = ">=3.12"
+dependencies = ["ngsolve==6.2.2608.post508.dev0"]
 classifiers = [
   "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)",
 ]
 
 [build-system]
 requires = [
-  "ngsolve==6.2.2608",
+  "ngsolve==6.2.2608.post508.dev0",
   "setuptools>=45",
   "setuptools_scm>=8",
   "scikit-build-core>=0.9.0",
-  "pybind11_stubgen",
 ]
 build-backend = "scikit_build_core.build"
 
@@ -26,6 +25,7 @@ cmake.version = ">=3.26.1"
 ninja.version = ">=1.11"
 metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
 sdist.include = ["python/_version.py"]
+wheel.py-api = "cp312"
 
 [tool.setuptools_scm]
 write_to = "python/_version.py"
@@ -39,7 +39,7 @@ testpaths = ["tests"]
 
 [tool.cibuildwheel]
 manylinux-x86_64-image = "cerbsim/manylinux_2_28_x86_64_cuda_12.9"
-build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+build = "cp312-* cp313-* cp314-*"
 test-command = "python -c \"import xfem\""
 skip = """
   *_i686

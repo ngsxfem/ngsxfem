@@ -29,7 +29,7 @@
 using namespace ngcomp;
 using namespace xintegration;
 
-void ExportNgsx_spacetime(py::module &m)
+void ExportNgsx_spacetime(py::module_ &m)
 {
 
 
@@ -62,7 +62,7 @@ void ExportNgsx_spacetime(py::module &m)
     if (py::isinstance<py::str>(dirichlet))
     {
         Array<double> dirlist;
-        Region dir(ma, BND, dirichlet.cast<string>());
+        Region dir(ma, BND, py::cast<string>(dirichlet));
         for (int i = 0; i < ma->GetNBoundaries(); i++)
             if (dir.Mask()[i])
               dirlist.Append (i+1);
@@ -79,7 +79,7 @@ void ExportNgsx_spacetime(py::module &m)
        py::arg("spacefes"),
        py::arg("timefe"),
        py::arg("dirichlet")=py::none(),
-       py::arg("heapsize") = 1000000,
+       py::arg("heapsize") = 1000000, py::arg("kwargs"),
        docu_string(R"raw_string(
 This function creates a SpaceTimeFiniteElementSpace based on a spacial FE space and a time Finite element
 Roughly, this is the tensor product between those two arguments. Further arguments specify several details.
@@ -115,14 +115,14 @@ dgjumps : bool
   )raw_string")
    );
 
-  py::class_<SpaceTimeFESpace, shared_ptr<STFES>, FESpace>
+  py::class_<SpaceTimeFESpace, FESpace>
     (m, "CSpaceTimeFESpace")
   .def("SetTime", [](shared_ptr<STFES> self, double t)
   {
     self->SetTime(t);
   },
        "Set the time variable\n Also sets override time")
-  .def_property_readonly("spaceFES",
+  .def_prop_ro("spaceFES",
                 [](shared_ptr<STFES> self) { return self->GetSpaceFESpace(); },
                "get space FESpace")
   .def("SetOverrideTime", [](shared_ptr<STFES> self, bool override)
@@ -138,9 +138,9 @@ dgjumps : bool
   .def("TimeFE_nodes", [](shared_ptr<STFES> self)
   {
       Array<double> & nodesr = self->TimeFE_nodes();
-      py::list nodes (nodesr.Size());
+      py::list nodes;
       for (int i = 0; i < nodesr.Size(); i++)
-        nodes[i] = nodesr[i];
+        nodes.append(nodesr[i]);
       return nodes;
    },
      "Return nodes of time FE")
@@ -152,8 +152,8 @@ dgjumps : bool
   ;
 
 
-  py::class_<NodalTimeFE, shared_ptr<NodalTimeFE>,FiniteElement>(m, "ScalarTimeFE")
-  .def(py::init([] ( int order, bool skip_first_nodes, bool only_first_nodes, bool skip_first_node, bool only_first_node) -> shared_ptr<NodalTimeFE>
+  py::class_<NodalTimeFE, FiniteElement>(m, "ScalarTimeFE")
+  .def(py::new_([] ( int order, bool skip_first_nodes, bool only_first_nodes, bool skip_first_node, bool only_first_node) -> shared_ptr<NodalTimeFE>
   {
     if ((skip_first_nodes||skip_first_node) && (only_first_nodes||only_first_node))
       throw Exception("can't skip and keep first node at the same time.");
@@ -203,8 +203,8 @@ Also see skip_first_node.
   }, "Space-time space of the spatial space fes (see SpaceTimeFESpace)")
   ;
 
-  py::class_<GCC3FE, shared_ptr<GCC3FE>,NodalTimeFE>(m, "GCC3FE")
-  .def(py::init([] ( bool skip_first_nodes, bool only_first_nodes) -> shared_ptr<GCC3FE>
+  py::class_<GCC3FE, NodalTimeFE>(m, "GCC3FE")
+  .def(py::new_([] ( bool skip_first_nodes, bool only_first_nodes) -> shared_ptr<GCC3FE>
   {
     if ((skip_first_nodes) && (only_first_nodes))
       throw Exception("can't skip and keep first node at the same time.");
@@ -218,8 +218,8 @@ docu missing
   );
   
 
-  py::class_<TimeVariableCoefficientFunction, shared_ptr<TimeVariableCoefficientFunction>, CoefficientFunction>(m, "TimeVariableCoefficientFunction")
-          .def(py::init([] () -> shared_ptr<TimeVariableCoefficientFunction> { return make_shared<TimeVariableCoefficientFunction>(); }))
+  py::class_<TimeVariableCoefficientFunction, CoefficientFunction>(m, "TimeVariableCoefficientFunction")
+          .def(py::new_([] () -> shared_ptr<TimeVariableCoefficientFunction> { return make_shared<TimeVariableCoefficientFunction>(); }))
           .def("FixTime", &TimeVariableCoefficientFunction::FixTime)
           .def("UnfixTime", &TimeVariableCoefficientFunction::UnfixTime)
           .def("IsFixed", [] (shared_ptr<TimeVariableCoefficientFunction> self) -> bool {
@@ -513,8 +513,8 @@ gf_rec : ngsolve.GridFunction
    "Interpolate nodal in time (possible high order) and nodal in space (P1).");
 
 
-   py::class_<SpaceTimeVTKOutput, shared_ptr<SpaceTimeVTKOutput>>(m, "SpaceTimeVTKOutput")
-    .def(py::init([] (shared_ptr<MeshAccess> ma, py::list coefs_list,
+   py::class_<SpaceTimeVTKOutput>(m, "SpaceTimeVTKOutput")
+    .def(py::new_([] (shared_ptr<MeshAccess> ma, py::list coefs_list,
                       py::list names_list, string filename,
                       int subdivisionx, int subdivisiont, int only_element)
          -> shared_ptr<SpaceTimeVTKOutput>

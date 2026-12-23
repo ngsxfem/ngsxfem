@@ -11,7 +11,7 @@
 
 using namespace ngcomp;
 
-void ExportNgsx_xfem(py::module &m)
+void ExportNgsx_xfem(py::module_ &m)
 {
 
 
@@ -44,14 +44,14 @@ interpretes it as a function in the CompoundFESpace of V and V. Updates the valu
 the corresponding second GridFunction.
 )raw_string") );
 
-  py::class_<CutInformation, shared_ptr<CutInformation>>
+  py::class_<CutInformation>
     (m, "CutInfo",R"raw(
 A CutInfo stores and organizes cut informations in the mesh with respect to a level set function. 
 Elements (BND / VOL) and facets can be either cut elements or in the positive (POS) or negative
 (NEG) part of the domain. A CutInfo provides information about the cut configuration in terms of
 BitArrays and Vectors of Ratios. (Internally also domain_types for different mesh nodes are stored.)
 )raw")
-    .def(py::init([] (shared_ptr<MeshAccess> ma,
+    .def(py::new_([] (shared_ptr<MeshAccess> ma,
                       py::object lset,
                       int subdivlvl,
                       int time_order,
@@ -64,7 +64,7 @@ BitArrays and Vectors of Ratios. (Internally also domain_types for different mes
              shared_ptr<CF> cflset = py::extract<shared_ptr<CF>>(lset)();
              optional<CUT_QUADRATURE> cq = nullopt;
              if (!cut_quadrature.is_none())
-               cq = py::cast<CUT_QUADRATURE>(cut_quadrature);
+               cq = PyToCutQuadrature(cut_quadrature);
              cut_info->Update(cflset, subdivlvl, time_order, size_t(heapsize), cq);
            }
            return cut_info;
@@ -104,7 +104,7 @@ cut_quadrature : {"standard", "algoim", "auto"} / CUT_QUADRATURE / None
          {
            optional<CUT_QUADRATURE> cq = nullopt;
            if (!cut_quadrature.is_none())
-             cq = py::cast<CUT_QUADRATURE>(cut_quadrature);
+             cq = PyToCutQuadrature(cut_quadrature);
            self.Update(lset, subdivlvl, time_order, size_t(heapsize), cq);
          },
          py::arg("levelset"),
@@ -218,12 +218,12 @@ VOL_or_BND : ngsolve.comp.VorB
     ;
 
 
-py::class_<ElementAggregation, shared_ptr<ElementAggregation>>
+py::class_<ElementAggregation>
     (m, "ElementAggregation",R"raw(
 ElementAggregation collects patches of elements that allow to stabilize bad cut elements by at
 least one good element (the root element).
 )raw")
-    .def(py::init([] (shared_ptr<MeshAccess> ma,
+    .def(py::new_([] (shared_ptr<MeshAccess> ma,
                           py::object proot, 
                           py::object pbad,
                           int heapsize                          
@@ -265,16 +265,16 @@ Creates a ElementAggregation based on a mesh, a list of root and a list of bad e
 Updates a Element Aggregation based ...
 )raw_string")
       )
-      .def_property_readonly("patch_interior_facets",
+      .def_prop_ro("patch_interior_facets",
                 [](ElementAggregation & self) { return self.GetInnerPatchFacets(); },
                "BitArray that is true for every facet that is *inside* an aggregation cluster")      
-      .def_property_readonly("els_in_trivial_patch",
+      .def_prop_ro("els_in_trivial_patch",
                 [](ElementAggregation & self) { return self.GetElsInTrivialPatch(); },
                "BitArray that is true for every element that is not part of a (non-trivial) patch")      
-      .def_property_readonly("els_in_nontrivial_patch",
+      .def_prop_ro("els_in_nontrivial_patch",
                 [](ElementAggregation & self) { return self.GetElsInNontrivialPatch(); },
                "BitArray that is true for every element that is part of a (non-trivial) patch")      
-      .def_property_readonly("element_to_patch",
+      .def_prop_ro("element_to_patch",
                 [](ElementAggregation & self) { 
                   py::list ret;
                   for (int i : self.GetElementToPatch())
@@ -282,7 +282,7 @@ Updates a Element Aggregation based ...
                   return ret; 
                   },
                "vector mapping elements to (non-trivial) patches")      
-      .def_property_readonly("facet_to_patch",
+      .def_prop_ro("facet_to_patch",
                 [](ElementAggregation & self) { 
                   py::list ret;
                   for (int i : self.GetFacetToPatch())
@@ -527,11 +527,11 @@ heapsize : int
     );
 
 
-  py::class_<MultiLevelsetCutInformation, shared_ptr<MultiLevelsetCutInformation>>
+  py::class_<MultiLevelsetCutInformation>
     (m, "MultiLevelsetCutInfo",R"raw(
 A minimal version of a CutInfo that allows for several levelsets and a list of tuples of domain_types.
 )raw")
-    .def(py::init([] (shared_ptr<MeshAccess> ma,
+    .def(py::new_([] (shared_ptr<MeshAccess> ma,
                           py::object lsets_in,
                           int time_order)
          {
@@ -632,9 +632,9 @@ heapsize : int = 1000000
 
            py::list dts_list;
            if (py::hasattr(dt_in, "as_list") && py::isinstance<py::list>(dt_in.attr("as_list")))
-             dts_list = dt_in.attr("as_list");      
+             dts_list = py::borrow<py::list>(dt_in.attr("as_list"));      
            else if (py::isinstance<py::list>(dt_in))
-             dts_list = dt_in;
+             dts_list = py::borrow<py::list>(dt_in);
            else
              throw Exception("domain_type is neither a tuple nor a list nor a DomainTypeArray.");
 
@@ -699,9 +699,9 @@ heapsize : int = 1000000
 
            py::list dts_list;
            if (py::hasattr(dt_in, "as_list") && py::isinstance<py::list>(dt_in.attr("as_list")))
-             dts_list = dt_in.attr("as_list");      
+             dts_list = py::borrow<py::list>(dt_in.attr("as_list"));      
            else if (py::isinstance<py::list>(dt_in))
-             dts_list = dt_in;
+             dts_list = py::borrow<py::list>(dt_in);
            else
              throw Exception("domain_type is neither a tuple nor a list nor a DomainTypeArray.");
 
@@ -826,7 +826,7 @@ heapsize : int
 )raw_string"));
          
 
-  py::class_<XFESpace, shared_ptr<XFESpace>, FESpace>
+  py::class_<XFESpace, FESpace>
     (m, "CXFESpace",docu_string(R"raw_string(
 XFESpace-class [For documentation of the XFESpace-constructor see help(XFESpace)]:
 
