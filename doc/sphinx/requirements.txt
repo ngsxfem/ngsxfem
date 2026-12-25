@@ -1,6 +1,6 @@
 # pinned to the versions of the last working docs build (Sphinx 9 / docutils 0.22 / mistune 3 are not yet tested)
 sphinx==8.1.3
-docutils==0.21.2
+docutils==0.23.1
 sphinx_rtd_theme==3.0.2
 sphinx_mdinclude==0.6.2
 notebook
